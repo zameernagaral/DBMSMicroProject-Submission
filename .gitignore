@@ -8,5 +8,6 @@ backend/coverage/
 frontend/shots/
 frontend/test-results/
 .neon
+backups/
 
 /frontend/tests/vql/auth.json

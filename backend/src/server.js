@@ -55,6 +55,41 @@ app.get(['/api/v1/healthz', '/api/v1/readyz'], async (_req, res) => {
     res.status(503).json({ status: 'unavailable', db: 'disconnected', engine: 'postgres' });
   }
 });
+app.get('/robots.txt', (req, res) => {
+  const origin = `${req.protocol}://${req.get('host')}`;
+  res.type('text/plain').send(
+    `User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /dev/kit\nDisallow: /api/\n\nSitemap: ${origin}/sitemap.xml\n`,
+  );
+});
+app.get('/sitemap.xml', async (req, res, next) => {
+  try {
+    const origin = `${req.protocol}://${req.get('host')}`;
+    const escapeXml = (str) =>
+      String(str)
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replaceAll("'", '&apos;');
+    const [pagesRes, legalRes] = await Promise.all([
+      pool.query("SELECT slug FROM pages WHERE published AND slug <> 'home' ORDER BY slug"),
+      pool.query('SELECT slug FROM legal_documents WHERE published ORDER BY slug'),
+    ]);
+    const paths = [
+      '/',
+      ...legalRes.rows.map((r) => `/${r.slug}`),
+      ...pagesRes.rows.map((r) => `/pages/${r.slug}`),
+    ];
+    const urls = paths
+      .map((p) => `  <url><loc>${escapeXml(origin + p)}</loc></url>`)
+      .join('\n');
+    res
+      .type('application/xml')
+      .send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`);
+  } catch (err) {
+    next(err);
+  }
+});
 app.use('/api/v1/admin', adminRoutes);
 app.use('/api/v1/rosters', rostersRoutes);
 app.use('/api/v1', siteRoutes);

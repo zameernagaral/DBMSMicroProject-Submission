@@ -12,7 +12,9 @@
     "env:check": "node src/config/env.js",
     "db:migrate": "node scripts/neon-migrate.js",
     "db:seed": "node scripts/neon-seed.js",
-    "db:query-role": "node scripts/neon-query-reader.js"
+    "db:query-role": "node scripts/neon-query-reader.js",
+    "db:backup": "node scripts/neon-backup.js",
+    "db:restore:drill": "node scripts/neon-restore-drill.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

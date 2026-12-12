@@ -37,6 +37,7 @@ const runtime = z.object({
   AUTH_SECRET: signingSecret,
   JWT_SECRET: signingSecret,
   WEBHOOK_SIGNING_SECRET: signingSecret,
+  SENTRY_DSN: z.union([z.url().refine(isConfigured, 'Replace the placeholder DSN'), z.literal('')]).optional(),
 });
 
 const parsed = runtime.safeParse(process.env);

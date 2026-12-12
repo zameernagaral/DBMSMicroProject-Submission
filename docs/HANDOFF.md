@@ -1,5 +1,11 @@
 # Handoff
 
+## 2026-12-13 — `/harden` (Gemini 4 Carbon · High)
+- **Changed:** `automation-runner.js` (SSRF), `auth.routes.js`/`users.routes.js`, `sentry.js`/`telemetry.ts`/`errors.js`/`RouteStates.tsx`/`env.js`/`security-headers.mjs`, `008_harden_indexes` + `neon-migrate.js`, `neon-backup.js`/`neon-restore-drill.js`, `index.html`/`Program.tsx`/`robots.txt`/`server.js`/`vite.config.ts`, `ssrf.test.ts`/`harden-security.test.ts`, `docs/HARDEN-REPORT.md`, `docs/TASKS.md`.
+- **Status:** `gitleaks`, `semgrep` (0), `npm audit` (0), `db:backup`/`db:restore:drill`, `vitest` (6 files / 11 tests), `vql` (48 passed, 2 skipped), and Pass B (LCP 372 ms, CLS 0, 0px overflow across 360–1440px) all passed.
+- **Blockers:** None.
+- **Next:** Commit on branch, merge to `main`, run `git tag v4-hardened`, then `/deploy`.
+
 ## 2026-12-13 — `/critique` (Claude Sonnet 5.5 · High)
 - **Changed:** `Rosters.tsx`, `foundation.css`, `ControlPlane.tsx`, `Controls.tsx`, `admin.css`, `Dashboard.jsx`, `docs/TASKS.md` (5 approved polish edits on `feat/roster-transfers`).
 - **Status:** `typecheck`, `lint`, `vite build`, and `vql` (48 passed, 2 skipped) passed against live Neon Postgres.

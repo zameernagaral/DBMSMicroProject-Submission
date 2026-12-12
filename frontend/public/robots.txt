@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /dev/kit
+Disallow: /api/
+
+Sitemap: /sitemap.xml

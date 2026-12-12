@@ -1,5 +1,6 @@
-import { Component, type ReactNode } from "react";
+import { Component, type ErrorInfo, type ReactNode } from "react";
 import { Link } from "react-router-dom";
+import { captureClientException } from "../lib/telemetry";
 
 export function NotFound() {
   return (
@@ -32,6 +33,10 @@ export class RouteErrorBoundary extends Component<
 
   static getDerivedStateFromError() {
     return { failed: true };
+  }
+
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    captureClientException(error, info.componentStack);
   }
 
   render() {
