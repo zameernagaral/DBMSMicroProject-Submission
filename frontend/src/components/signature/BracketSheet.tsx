@@ -1,7 +1,13 @@
 import { useState } from "react";
 import { SignatureButton } from "./components";
 
-export function BracketSheet() {
+export function BracketSheet({
+  caption = "Sample tournament bracket",
+  toggle = "Trace bracket",
+}: {
+  caption?: string;
+  toggle?: string;
+}) {
   const [tracing, setTracing] = useState(false);
 
   return (
@@ -25,13 +31,13 @@ export function BracketSheet() {
         </g>
       </svg>
       <figcaption>
-        <span>Sample tournament bracket</span>
+        <span>{caption}</span>
         <SignatureButton
           variant="secondary"
           aria-pressed={tracing}
           onClick={() => setTracing(!tracing)}
         >
-          Trace bracket
+          {toggle}
         </SignatureButton>
       </figcaption>
     </figure>

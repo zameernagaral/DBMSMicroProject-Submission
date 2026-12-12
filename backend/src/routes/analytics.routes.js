@@ -167,7 +167,7 @@ router.get("/records/:dataset/filters/:field", async (req, res, next) => {
       .json({ error: "Filter is not available for this dataset." });
   try {
     const [rows] = await pool.execute(
-      `SELECT DISTINCT \`${field}\` AS value FROM ${config.relation} WHERE \`${field}\` IS NOT NULL ORDER BY \`${field}\` LIMIT 200`,
+      `SELECT DISTINCT "${field}" AS value FROM ${config.relation} WHERE "${field}" IS NOT NULL ORDER BY "${field}" LIMIT 200`,
     );
     res.json({ values: rows.map((row) => row.value) });
   } catch (err) {
@@ -194,10 +194,10 @@ function prepareRecordQuery(config, filters, requestedSort) {
   if (sort !== config.key && !config.sorts.includes(sort))
     return { error: "Sort is not available for this dataset." };
   const where = filters.length
-    ? ` WHERE ${filters.map((item) => `\`${item.field}\` = ?`).join(" AND ")}`
+    ? ` WHERE ${filters.map((item) => `"${item.field}" = ?`).join(" AND ")}`
     : "";
   return {
-    sql: `SELECT * FROM ${config.relation}${where} ORDER BY \`${sort}\` ${direction}, \`${config.key}\` ASC LIMIT 100`,
+    sql: `SELECT * FROM ${config.relation}${where} ORDER BY "${sort}" ${direction}, "${config.key}" ASC LIMIT 100`,
     parameters: filters.map((item) => item.value),
   };
 }
@@ -323,10 +323,10 @@ const demos = {
   },
   match_summary: {
     title: "Match summary by tournament",
-    sql: "SELECT t.name, SUM(m.status = 'completed') AS completed, SUM(m.status = 'scheduled') AS scheduled FROM Tournaments t LEFT JOIN Matches m ON m.tournament_id = t.tournament_id GROUP BY t.tournament_id, t.name ORDER BY t.start_date",
+    sql: "SELECT t.name, COUNT(*) FILTER (WHERE m.status = 'completed') AS completed, COUNT(*) FILTER (WHERE m.status = 'scheduled') AS scheduled FROM Tournaments t LEFT JOIN Matches m ON m.tournament_id = t.tournament_id GROUP BY t.tournament_id, t.name, t.start_date ORDER BY t.start_date",
     run: () =>
       pool.execute(
-        "SELECT t.name, SUM(m.status = 'completed') AS completed, SUM(m.status = 'scheduled') AS scheduled FROM Tournaments t LEFT JOIN Matches m ON m.tournament_id = t.tournament_id GROUP BY t.tournament_id, t.name ORDER BY t.start_date",
+        "SELECT t.name, COUNT(*) FILTER (WHERE m.status = 'completed') AS completed, COUNT(*) FILTER (WHERE m.status = 'scheduled') AS scheduled FROM Tournaments t LEFT JOIN Matches m ON m.tournament_id = t.tournament_id GROUP BY t.tournament_id, t.name, t.start_date ORDER BY t.start_date",
       ),
   },
 };

@@ -52,10 +52,14 @@ router.delete('/:id', async (req, res, next) => {
     const connection = await pool.getConnection();
     let result;
     try {
-      await connection.execute('SET @app_user_id = ?', [req.user.userId]);
+      await connection.beginTransaction();
+      await connection.execute("SELECT set_config('arena.user_id', ?, true)", [String(req.user.userId)]);
       [result] = await connection.execute('DELETE FROM Users WHERE user_id = ?', [req.params.id]);
+      await connection.commit();
+    } catch (error) {
+      await connection.rollback();
+      throw error;
     } finally {
-      await connection.execute('SET @app_user_id = NULL');
       connection.release();
     }
     if (!result.affectedRows) return res.status(404).json({ error: 'User not found.' });

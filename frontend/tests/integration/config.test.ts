@@ -4,9 +4,9 @@ import type qa from "../../../docs/design/vql.json";
 
 declare const __VQL_CONFIG__: typeof qa;
 
-test("the configured VQL routes exclude the unfinished homepage", () => {
+test("the configured VQL routes include the public homepage", () => {
   const ready = __VQL_CONFIG__.routes.filter((route) => route.ready);
-  expect(ready).toEqual([{ path: "/dev/kit", devOnly: true, ready: true }]);
+  expect(ready).toContainEqual({ path: "/", ready: true });
 });
 
 test("development reports CSP and production enforces it with HSTS", () => {

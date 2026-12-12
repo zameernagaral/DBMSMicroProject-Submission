@@ -15,7 +15,7 @@
 
 import { Router } from "express";
 import pool from "../config/db.js"; // admin pool (for query_log writes)
-import readonlyPool from "../config/readonlyDb.js"; // read-only pool (for user queries)
+import { readonlyPool, sandboxPool } from "../config/readonlyDb.js";
 import { authenticate, requireAdmin } from "../middleware/auth.js";
 import { validateSql, validateSandboxSql } from "../utils/sqlValidator.js";
 
@@ -40,7 +40,7 @@ async function logQuery(
        VALUES (?, ?, ?, ?, ?, ?)`,
       [
         userId,
-        queryText.slice(0, 65535),
+        typeof queryText === "string" ? queryText.slice(0, 65535) : "",
         status,
         rowsReturned ?? null,
         execTimeMs ?? null,
@@ -59,23 +59,23 @@ async function logQuery(
  * Returns { fields, rows } on success.
  * Throws on error (caller handles + logs).
  */
-async function runReadOnly(sql) {
-  const conn = await readonlyPool.getConnection();
+async function runReadOnly(sql, cap = false) {
+  const conn = await readonlyPool.connect();
   try {
-    try {
-      await conn.query("SET SESSION MAX_EXECUTION_TIME = 5000");
-    } catch {}
-    await conn.query("START TRANSACTION");
-    const [rows, fields] = await conn.query(sql);
-    await conn.query("ROLLBACK");
-    return { rows, fields };
-  } catch (err) {
+    await conn.query("BEGIN READ ONLY");
+    await conn.query("SET LOCAL statement_timeout = '5s'");
+    // Use an outer limit for SELECT/CTE results. The extended protocol also
+    // rejects multiple statements even if validation misses a delimiter.
+    const isSelect = /^(SELECT|WITH)\b/i.test(sql.trimStart());
+    const text = cap && isSelect ? `SELECT * FROM (\n${sql}\n) AS arena_result LIMIT ${ROW_CAP + 1}` : sql;
+    return await conn.query({ text, queryMode: "extended" });
+  } finally {
     try {
       await conn.query("ROLLBACK");
-    } catch {}
-    throw err;
-  } finally {
-    conn.release();
+      conn.release();
+    } catch (error) {
+      conn.release(error);
+    }
   }
 }
 
@@ -83,12 +83,13 @@ async function runReadOnly(sql) {
 // POST /api/query/execute
 // ---------------------------------------------------------------------------
 router.post("/execute", authenticate, requireAdmin, async (req, res) => {
+  if (!readonlyPool) return res.status(503).json({ error: "Read-only SQL access is not configured." });
   const rawSql = req.body?.sql;
 
   // Validate
   const validation = validateSql(rawSql);
   if (!validation.ok) {
-    await logQuery(req.user.user_id, rawSql ?? "", "blocked", {
+    await logQuery(req.user.userId, rawSql ?? "", "blocked", {
       errorMessage: validation.reason,
     });
     return res.status(400).json({ error: validation.reason });
@@ -98,7 +99,7 @@ router.post("/execute", authenticate, requireAdmin, async (req, res) => {
   const t0 = Date.now();
 
   try {
-    const { rows, fields } = await runReadOnly(cleanSql);
+    const { rows, fields } = await runReadOnly(cleanSql, true);
     const execTimeMs = Date.now() - t0;
 
     // Cap results
@@ -108,7 +109,7 @@ router.post("/execute", authenticate, requireAdmin, async (req, res) => {
     // Build column list from field metadata
     const columns = (fields || []).map((f) => f.name);
 
-    await logQuery(req.user.user_id, cleanSql, "success", {
+    await logQuery(req.user.userId, cleanSql, "success", {
       rowsReturned: cappedRows.length,
       execTimeMs,
     });
@@ -123,12 +124,12 @@ router.post("/execute", authenticate, requireAdmin, async (req, res) => {
   } catch (err) {
     const execTimeMs = Date.now() - t0;
     const errorMessage = err.sqlMessage || err.message || "Unknown error";
-    await logQuery(req.user.user_id, cleanSql, "error", {
+    await logQuery(req.user.userId, cleanSql, "error", {
       execTimeMs,
       errorMessage,
     });
 
-    // Never leak stack traces — only MySQL message + code
+    // Never leak stack traces — only the database error message and code
     return res.status(400).json({
       error: errorMessage,
       sqlCode: err.code || null,
@@ -138,94 +139,35 @@ router.post("/execute", authenticate, requireAdmin, async (req, res) => {
 
 // ---------------------------------------------------------------------------
 // POST /api/query/sandbox
-// Runs INSERT / UPDATE / DELETE on write-capable pool inside a transaction,
-// captures affected rows, inspects trigger changes (e.g. Audit_Log), and
-// ALWAYS rolls back so live data remains untouched.
-// ---------------------------------------------------------------------------
+// Mutations run only on a separately configured database and always roll back.
 router.post("/sandbox", authenticate, requireAdmin, async (req, res) => {
-  const rawSql = req.body?.sql;
-
-  const validation = validateSandboxSql(rawSql);
-  if (!validation.ok) {
-    await logQuery(req.user.user_id, rawSql ?? "", "blocked", {
-      errorMessage: validation.reason,
-    });
-    return res.status(400).json({ error: validation.reason });
-  }
-
-  const cleanSql = validation.sql;
-  const t0 = Date.now();
-  const conn = await pool.getConnection();
-
+  if (!sandboxPool) return res.status(503).json({ error: "An isolated sandbox database is not configured." });
+  const validation = validateSandboxSql(req.body?.sql);
+  if (!validation.ok) return res.status(400).json({ error: validation.reason });
+  let conn;
+  const started = Date.now();
   try {
-    await conn.query("START TRANSACTION");
-
-    // Snapshot audit log count before execution to detect triggers
-    let preAuditCount = 0;
-    try {
-      const [cRows] = await conn.query("SELECT COUNT(*) AS c FROM Audit_Log");
-      preAuditCount = cRows[0]?.c || 0;
-    } catch {}
-
-    const [mutationResult] = await conn.query(cleanSql);
-
-    // Check if new Audit_Log records were created by any delete triggers
-    let triggerEffects = [];
-    try {
-      const [recentAudit] = await conn.query(
-        "SELECT * FROM Audit_Log ORDER BY audit_id DESC LIMIT 5",
-      );
-      const [cRowsAfter] = await conn.query(
-        "SELECT COUNT(*) AS c FROM Audit_Log",
-      );
-      const postAuditCount = cRowsAfter[0]?.c || 0;
-      if (postAuditCount > preAuditCount) {
-        triggerEffects = recentAudit.slice(0, postAuditCount - preAuditCount);
-      }
-    } catch {}
-
-    // ALWAYS rollback in sandbox mode
+    conn = await sandboxPool.connect();
+    await conn.query("BEGIN");
+    await conn.query("SET LOCAL statement_timeout = '5s'");
+    const { rowCount } = await conn.query({ text: validation.sql, queryMode: "extended" });
     await conn.query("ROLLBACK");
-    const execTimeMs = Date.now() - t0;
-
-    const affectedRows = mutationResult?.affectedRows ?? 0;
-    const changedRows = mutationResult?.changedRows ?? affectedRows;
-    const insertId = mutationResult?.insertId ?? 0;
-
-    await logQuery(req.user.user_id, `[SANDBOX] ${cleanSql}`, "success", {
-      rowsReturned: affectedRows,
-      execTimeMs,
+    res.json({
+      success: true, sandbox: true, affectedRows: rowCount, changedRows: rowCount,
+      insertId: 0, triggerEffects: [], execTimeMs: Date.now() - started,
+      message: "Transaction rolled back successfully.",
     });
-
-    return res.json({
-      success: true,
-      sandbox: true,
-      affectedRows,
-      changedRows,
-      insertId,
-      triggerEffects,
-      execTimeMs,
-      message:
-        "Transaction rolled back successfully. No permanent changes made.",
-    });
-  } catch (err) {
-    try {
-      await conn.query("ROLLBACK");
-    } catch {}
-    const execTimeMs = Date.now() - t0;
-    const errorMessage = err.sqlMessage || err.message || "Unknown error";
-    await logQuery(req.user.user_id, `[SANDBOX] ${cleanSql}`, "error", {
-      execTimeMs,
-      errorMessage,
-    });
-
-    return res.status(400).json({
-      error: errorMessage,
-      sqlCode: err.code || null,
-      sandbox: true,
-    });
+  } catch (error) {
+    res.status(400).json({ error: error.message, sqlCode: error.code ?? null, sandbox: true });
   } finally {
-    conn.release();
+    if (conn) {
+      try {
+        await conn.query("ROLLBACK");
+        conn.release();
+      } catch (error) {
+        conn.release(error);
+      }
+    }
   }
 });
 
@@ -233,116 +175,61 @@ router.post("/sandbox", authenticate, requireAdmin, async (req, res) => {
 // POST /api/query/explain
 // ---------------------------------------------------------------------------
 router.post("/explain", authenticate, requireAdmin, async (req, res) => {
-  const rawSql = req.body?.sql;
-
-  const validation = validateSql(rawSql);
-  if (!validation.ok) {
-    return res.status(400).json({ error: validation.reason });
+  if (!readonlyPool) return res.status(503).json({ error: "Read-only SQL access is not configured." });
+  const validation = validateSql(req.body?.sql);
+  if (!validation.ok) return res.status(400).json({ error: validation.reason });
+  if (!/^(SELECT|WITH)\b/i.test(validation.sql.trimStart())) {
+    return res.status(400).json({ error: "Enter a SELECT query to explain." });
   }
-
-  const cleanSql = validation.sql;
-
-  // Reject EXPLAIN of EXPLAIN (infinite recursion guard)
-  const upper = cleanSql.trimStart().toUpperCase();
-  const isAlreadyExplain =
-    upper.startsWith("EXPLAIN") ||
-    upper.startsWith("SHOW") ||
-    upper.startsWith("DESCRIBE");
-  const targetSql = isAlreadyExplain ? cleanSql : `EXPLAIN ${cleanSql}`;
-
   try {
-    // Classic EXPLAIN
-    const conn = await readonlyPool.getConnection();
-    let classicPlan, treePlan;
-    try {
-      try {
-        await conn.query("SET SESSION MAX_EXECUTION_TIME = 5000");
-      } catch {}
-      await conn.query("START TRANSACTION");
-
-      const [classicRows, classicFields] = await conn.query(targetSql);
-      classicPlan = {
-        columns: (classicFields || []).map((f) => f.name),
-        rows: classicRows,
-      };
-
-      // EXPLAIN FORMAT=TREE (MySQL 8.0.16+). Best-effort — ignore if unsupported.
-      if (!isAlreadyExplain) {
-        try {
-          const [treeRows] = await conn.query(
-            `EXPLAIN FORMAT=TREE ${cleanSql}`,
-          );
-          treePlan = treeRows[0]?.EXPLAIN ?? null;
-        } catch {
-          treePlan = null; // older MySQL or unsupported statement type
-        }
-      }
-
-      await conn.query("ROLLBACK");
-    } finally {
-      conn.release();
-    }
-
-    return res.json({ classic: classicPlan, tree: treePlan });
-  } catch (err) {
-    return res.status(400).json({
-      error: err.sqlMessage || err.message,
-      sqlCode: err.code || null,
-    });
+    const { fields, rows } = await runReadOnly(`EXPLAIN ${validation.sql}`);
+    res.json({ classic: { columns: fields.map(({ name }) => name), rows }, tree: null });
+  } catch (error) {
+    res.status(400).json({ error: error.message, sqlCode: error.code ?? null });
   }
 });
 
-// ---------------------------------------------------------------------------
-// GET /api/query/schema
-// ---------------------------------------------------------------------------
-router.get("/schema", authenticate, requireAdmin, async (req, res) => {
-  const dbName = process.env.DB_NAME || "esports_management";
-
+router.get("/schema", authenticate, requireAdmin, async (_req, res) => {
+  if (!readonlyPool) return res.status(503).json({ error: "Read-only SQL access is not configured." });
   try {
-    const [cols] = await pool.execute(
-      `SELECT
-         c.TABLE_NAME      AS tableName,
-         c.COLUMN_NAME     AS columnName,
-         c.COLUMN_TYPE     AS columnType,
-         c.IS_NULLABLE     AS isNullable,
-         c.COLUMN_DEFAULT  AS columnDefault,
-         c.COLUMN_KEY      AS columnKey,   -- PRI / UNI / MUL
-         c.EXTRA           AS extra,
-         kcu.REFERENCED_TABLE_NAME   AS fkTable,
-         kcu.REFERENCED_COLUMN_NAME  AS fkColumn
-       FROM INFORMATION_SCHEMA.COLUMNS c
-       LEFT JOIN INFORMATION_SCHEMA.KEY_COLUMN_USAGE kcu
-         ON  kcu.TABLE_SCHEMA   = c.TABLE_SCHEMA
-         AND kcu.TABLE_NAME     = c.TABLE_NAME
-         AND kcu.COLUMN_NAME    = c.COLUMN_NAME
-         AND kcu.REFERENCED_TABLE_NAME IS NOT NULL
-       WHERE c.TABLE_SCHEMA = ?
-       ORDER BY c.TABLE_NAME, c.ORDINAL_POSITION`,
-      [dbName],
-    );
-
-    // Group by table
-    const tables = {};
-    for (const row of cols) {
-      if (!tables[row.tableName])
-        tables[row.tableName] = { name: row.tableName, columns: [] };
-      tables[row.tableName].columns.push({
-        name: row.columnName,
-        type: row.columnType,
-        nullable: row.isNullable === "YES",
-        default: row.columnDefault,
-        isPK: row.columnKey === "PRI",
-        isUnique: row.columnKey === "UNI",
-        isIndexed: ["MUL", "UNI", "PRI"].includes(row.columnKey),
-        autoIncr: row.extra?.includes("auto_increment") ?? false,
-        fkTable: row.fkTable || null,
-        fkColumn: row.fkColumn || null,
+    const { rows } = await readonlyPool.query(`
+      SELECT c.table_name, c.column_name, c.data_type, c.is_nullable, c.column_default, c.is_identity,
+             coalesce(indexes.is_pk, false) AS is_pk, coalesce(indexes.is_unique, false) AS is_unique,
+             coalesce(indexes.is_indexed, false) AS is_indexed, fk.table_name AS fk_table, fk.column_name AS fk_column
+      FROM information_schema.columns c
+      JOIN pg_namespace n ON n.nspname = c.table_schema
+      JOIN pg_class t ON t.relnamespace = n.oid AND t.relname = c.table_name
+      JOIN pg_attribute a ON a.attrelid = t.oid AND a.attname = c.column_name
+      LEFT JOIN LATERAL (
+        SELECT bool_or(i.indisprimary) AS is_pk,
+               bool_or(i.indisunique AND i.indnkeyatts = 1) AS is_unique,
+               count(*) > 0 AS is_indexed
+        FROM pg_index i WHERE i.indrelid = t.oid AND a.attnum = ANY(i.indkey)
+      ) indexes ON true
+      LEFT JOIN LATERAL (
+        SELECT remote_table.relname AS table_name, remote_column.attname AS column_name
+        FROM pg_constraint f
+        CROSS JOIN LATERAL unnest(f.conkey, f.confkey) AS k(local_attnum, remote_attnum)
+        JOIN pg_class remote_table ON remote_table.oid = f.confrelid
+        JOIN pg_attribute remote_column ON remote_column.attrelid = f.confrelid AND remote_column.attnum = k.remote_attnum
+        WHERE f.contype = 'f' AND f.conrelid = t.oid AND k.local_attnum = a.attnum
+        ORDER BY f.oid LIMIT 1
+      ) fk ON true
+      WHERE c.table_schema = 'public'
+      ORDER BY c.table_name, c.ordinal_position`);
+    const tables = new Map();
+    for (const row of rows) {
+      if (!tables.has(row.table_name)) tables.set(row.table_name, { name: row.table_name, columns: [] });
+      tables.get(row.table_name).columns.push({
+        name: row.column_name, type: row.data_type, nullable: row.is_nullable === "YES",
+        default: row.column_default, autoIncr: row.is_identity === "YES",
+        isPK: row.is_pk, isUnique: row.is_unique, isIndexed: row.is_indexed,
+        fkTable: row.fk_table, fkColumn: row.fk_column,
       });
     }
-
-    return res.json({ tables: Object.values(tables) });
-  } catch (err) {
-    return res.status(500).json({ error: "Failed to fetch schema." });
+    res.json({ tables: [...tables.values()] });
+  } catch {
+    res.status(500).json({ error: "Failed to fetch schema." });
   }
 });
 
@@ -357,7 +244,7 @@ router.get("/history", authenticate, requireAdmin, async (req, res) => {
        WHERE user_id = ?
        ORDER BY executed_at DESC
        LIMIT 50`,
-      [req.user.user_id],
+      [req.user.userId],
     );
     return res.json({ history: rows });
   } catch (err) {
@@ -378,7 +265,7 @@ router.get("/saved", authenticate, requireAdmin, async (req, res) => {
        FROM Saved_Queries
        WHERE user_id = ?
        ORDER BY created_at DESC`,
-      [req.user.user_id],
+      [req.user.userId],
     );
     return res.json({ saved: rows });
   } catch (err) {
@@ -388,9 +275,9 @@ router.get("/saved", authenticate, requireAdmin, async (req, res) => {
 
 router.post("/saved", authenticate, requireAdmin, async (req, res) => {
   const { name, sql: queryText } = req.body ?? {};
-  if (!name?.trim())
+  if (typeof name !== "string" || !name.trim())
     return res.status(400).json({ error: "name is required." });
-  if (!queryText?.trim())
+  if (typeof queryText !== "string" || !queryText.trim())
     return res.status(400).json({ error: "sql is required." });
 
   // Validate before saving (don't store obviously invalid SQL)
@@ -399,9 +286,9 @@ router.post("/saved", authenticate, requireAdmin, async (req, res) => {
 
   try {
     const [result] = await pool.execute(
-      `INSERT INTO Saved_Queries (user_id, name, query_text) VALUES (?, ?, ?)`,
+      `INSERT INTO Saved_Queries (user_id, name, query_text) VALUES (?, ?, ?) RETURNING saved_id AS id`,
       [
-        req.user.user_id,
+        req.user.userId,
         name.trim().slice(0, 120),
         queryText.trim().slice(0, 65535),
       ],
@@ -410,7 +297,7 @@ router.post("/saved", authenticate, requireAdmin, async (req, res) => {
       .status(201)
       .json({ saved_id: result.insertId, name: name.trim() });
   } catch (err) {
-    if (err.code === "ER_DUP_ENTRY") {
+    if (err.code === "23505") {
       return res
         .status(409)
         .json({ error: `A saved query named "${name}" already exists.` });
@@ -447,7 +334,7 @@ router.put("/saved/:id", authenticate, requireAdmin, async (req, res) => {
       fields.push("query_text = ?");
       params.push(queryText.trim().slice(0, 65535));
     }
-    params.push(id, req.user.user_id);
+    params.push(id, req.user.userId);
 
     const [result] = await pool.execute(
       `UPDATE Saved_Queries SET ${fields.join(", ")} WHERE saved_id = ? AND user_id = ?`,
@@ -457,7 +344,7 @@ router.put("/saved/:id", authenticate, requireAdmin, async (req, res) => {
       return res.status(404).json({ error: "Saved query not found." });
     return res.json({ ok: true });
   } catch (err) {
-    if (err.code === "ER_DUP_ENTRY") {
+    if (err.code === "23505") {
       return res
         .status(409)
         .json({ error: `A saved query with that name already exists.` });
@@ -473,7 +360,7 @@ router.delete("/saved/:id", authenticate, requireAdmin, async (req, res) => {
   try {
     const [result] = await pool.execute(
       `DELETE FROM Saved_Queries WHERE saved_id = ? AND user_id = ?`,
-      [id, req.user.user_id],
+      [id, req.user.userId],
     );
     if (result.affectedRows === 0)
       return res.status(404).json({ error: "Saved query not found." });

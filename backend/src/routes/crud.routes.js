@@ -60,7 +60,7 @@ router.post('/:resource', requireAdmin, async (req, res, next) => {
     const columns = entries.map(([key]) => key);
     const values = entries.map(([, value]) => value);
     // Dynamic columns are selected from the allowlist; submitted data remains parameterized.
-    const [result] = await pool.execute(`INSERT INTO ${cfg.table} (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`, values);
+    const [result] = await pool.execute(`INSERT INTO ${cfg.table} (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')}) RETURNING ${cfg.keys[0]} AS id`, values);
     res.status(201).json({ id: result.insertId || null, message: 'Record created.' });
   } catch (err) { next(err); }
 });
@@ -88,8 +88,19 @@ router.delete('/:resource/:id', requireAdmin, async (req, res, next) => {
     const ids = req.params.id.split(',');
     if (ids.length !== cfg.keys.length || ids.some(v => !/^\d+$/.test(v))) return res.status(400).json({ error: `Expected ${cfg.keys.length} numeric key value(s), comma-separated.` });
     const where = cfg.keys.map(key => `${key} = ?`).join(' AND ');
-    // Database FKs decide whether dependent records permit a delete and return a mapped conflict.
-    const [result] = await pool.execute(`DELETE FROM ${cfg.table} WHERE ${where}`, ids);
+    const connection = await pool.getConnection();
+    let result;
+    try {
+      await connection.beginTransaction();
+      await connection.execute("SELECT set_config('arena.user_id', ?, true)", [String(req.user.userId)]);
+      [result] = await connection.execute(`DELETE FROM ${cfg.table} WHERE ${where}`, ids);
+      await connection.commit();
+    } catch (error) {
+      await connection.rollback();
+      throw error;
+    } finally {
+      connection.release();
+    }
     if (!result.affectedRows) return res.status(404).json({ error: 'Record not found.' });
     res.json({ message: 'Record deleted.' });
   } catch (err) { next(err); }

@@ -3,7 +3,7 @@
  *
  * Full Custom Query Studio with:
  *   - Preset tabs: Approved Queries & Viva Concept Presets (JOINs, GROUP BY, Window Funcs, etc.)
- *   - Free-form SQL Editor (CodeMirror 6, MySQL dialect, Autocomplete)
+ *   - Free-form SQL Editor (CodeMirror 6, PostgreSQL dialect, Autocomplete)
  *   - Enhanced EXPLAIN visualizer with cost & performance hints
  *   - Sandbox Mode toggle for authorized accounts: executes INSERT / UPDATE / DELETE inside a transaction,
  *     records affected rows and trigger actions, and ALWAYS rolls back.

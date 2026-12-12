@@ -3,9 +3,8 @@ import pool from '../config/db.js';
 import { authenticate, requireAdmin } from '../middleware/auth.js';
 
 const router = Router();
-router.use(authenticate, requireAdmin);
 
-router.post('/tournaments/:tournamentId/register/:teamId', async (req, res, next) => {
+router.post('/tournaments/:tournamentId/register/:teamId', authenticate, requireAdmin, async (req, res, next) => {
   try {
     const seed = req.body?.seed_number ?? null;
     // Registration eligibility and game matching are enforced in the stored procedure.
@@ -14,7 +13,7 @@ router.post('/tournaments/:tournamentId/register/:teamId', async (req, res, next
   } catch (err) { next(err); }
 });
 
-router.post('/tournaments/:tournamentId/schedule', async (req, res, next) => {
+router.post('/tournaments/:tournamentId/schedule', authenticate, requireAdmin, async (req, res, next) => {
   try {
     const { venue_id = null, round_number, match_number, scheduled_at, team_1, team_2 } = req.body ?? {};
     if ([round_number, match_number, scheduled_at, team_1, team_2].some(value => value === undefined)) {
@@ -33,7 +32,7 @@ router.post('/tournaments/:tournamentId/schedule', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-router.post('/matches/:matchId/result', async (req, res, next) => {
+router.post('/matches/:matchId/result', authenticate, requireAdmin, async (req, res, next) => {
   try {
     const { team_1, score_1, team_2, score_2, prizes = [] } = req.body ?? {};
     if ([team_1, score_1, team_2, score_2].some(value => value === undefined) || !Array.isArray(prizes)) {

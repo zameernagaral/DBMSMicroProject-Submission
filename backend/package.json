@@ -8,7 +8,11 @@
     "dev": "node --watch src/server.js",
     "create-admin": "node scripts/create-admin.js",
     "setup-db": "node scripts/setup-db.js",
-    "setup-db:reset": "node scripts/setup-db.js --reset"
+    "setup-db:reset": "node scripts/setup-db.js --reset",
+    "env:check": "node src/config/env.js",
+    "db:migrate": "node scripts/neon-migrate.js",
+    "db:seed": "node scripts/neon-seed.js",
+    "db:query-role": "node scripts/neon-query-reader.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
@@ -17,6 +21,8 @@
     "express": "^4.21.2",
     "express-rate-limit": "^8.7.5",
     "jsonwebtoken": "^9.0.2",
-    "mysql2": "^3.12.0"
+    "mysql2": "^3.12.0",
+    "pg": "^8.23.1",
+    "zod": "^4.6.7"
   }
 }

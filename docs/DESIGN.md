@@ -14,7 +14,7 @@ This draft uses the project README, frontend routes, and tracked UX audit. The r
 
 ## Shared top navbar
 
-- Mount the same top shell on the homepage, signed-in user pages, and `/admin`. The homepage follows its current sign-in requirement. Use a sticky 64 px bar at every breakpoint, an opaque surface, a 1 px bottom rule, and no resting shadow. Add a single `0 2px 8px rgb(0 0 0 / 8%)` shadow when content scrolls beneath it.
+- Mount the same top shell on the homepage, signed-in user pages, and `/admin`. The tournament program is public. Signing in opens the viewer dashboard or admin overview according to the account role. Use a sticky 64 px bar at every breakpoint, an opaque surface, a 1 px bottom rule, and no resting shadow. Add a single `0 2px 8px rgb(0 0 0 / 8%)` shadow when content scrolls beneath it.
 - Center the navbar and page content in a 1280 px maximum-width container with 32 px desktop gutters and 16 px below 760 px. Keep the **ARENA/CTRL** wordmark at the left as a Home link, nav links next, and the Account button right. Use Inter 16 px/700 for the wordmark and 14 px/600 for links and buttons.
 - Desktop links are Overview, Tournaments, Matches, and Leaderboard. A Workspace disclosure contains Teams, Players, Sponsors, and Query Lab. Show an Admin disclosure to admins, with links to Admin overview, Tournaments, Matches, Teams & players, and Sponsors. Mark the active destination with an underline and `aria-current="page"`.
 - At widths below 1024 px, show a labeled Menu button to the left of Account. It opens a full-width panel below the same bar, presenting the same destinations in order, including Admin links for admins. Support keyboard traversal, Escape to close and restore focus, and close on route selection.

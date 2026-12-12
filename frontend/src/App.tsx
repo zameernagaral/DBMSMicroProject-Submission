@@ -1,4 +1,4 @@
-import { lazy, Suspense, type ReactNode } from "react";
+import { useEffect, lazy, Suspense, type ReactNode } from "react";
 import {
   Link,
   Navigate,
@@ -18,7 +18,15 @@ import {
 import Login from "./pages/Login";
 import EntityTable from "./components/EntityTable";
 import { entityPages } from "./pages/entities";
-import { adminLinks, navigationFor } from "./lib/navigation";
+import {
+  Account,
+  Footer,
+  Legal,
+  Program,
+  Signup,
+  useSite,
+  type Site,
+} from "./pages/Program";
 
 const Dashboard = lazy(() => import("./pages/Dashboard"));
 const Tournaments = lazy(() => import("./pages/Tournaments"));
@@ -32,18 +40,21 @@ const DevKit = import.meta.env.DEV
 
 function Protected({
   children,
+  headings,
   adminOnly = false,
 }: {
   children: ReactNode;
+  headings: Site["headings"];
   adminOnly?: boolean;
 }) {
   const { user } = useAuth();
   if (!user) return <Navigate to="/login" replace />;
-  if (adminOnly && user.role !== "admin") return <NotFound />;
-  return <Layout>{children}</Layout>;
+  if (adminOnly && user.role !== "admin")
+    return <Navigate to="/dashboard" replace />;
+  return <Layout headings={headings}>{children}</Layout>;
 }
 
-function AdminOverview() {
+function AdminOverview({ adminLinks }: Pick<Site, "adminLinks">) {
   return (
     <ul className="admin-links">
       {adminLinks.slice(1).map(({ label, to }) => (
@@ -64,6 +75,14 @@ function AdminTeams() {
   );
 }
 
+function Logout() {
+  const { user, logout } = useAuth();
+  useEffect(() => {
+    if (user) logout();
+  }, [user, logout]);
+  return user ? <LoadingSkeleton /> : <Navigate to="/login" replace />;
+}
+
 export default function App() {
   const { user, logout } = useAuth();
   const { key, pathname } = useLocation();
@@ -71,9 +90,34 @@ export default function App() {
   const account = user
     ? { username: user.username, signOut: logout }
     : undefined;
+  const { site, error } = useSite();
+  if (!site)
+    return error ? (
+      <main className="reading">
+        <h1>Site unavailable</h1>
+        <p role="alert">{error}</p>
+        <button onClick={() => location.reload()}>Retry</button>
+      </main>
+    ) : (
+      <LoadingSkeleton />
+    );
+  const destination = user?.role === "admin" ? "/admin" : "/dashboard";
+  const adminNav = [
+    ...site.userNav,
+    { label: "Admin", links: site.adminLinks },
+  ];
   return (
     <AppShell
-      navItems={navigationFor(kitRoute ? "admin" : user?.role)}
+      navItems={
+        kitRoute || user?.role === "admin"
+          ? adminNav
+          : user
+            ? site.userNav
+            : site.publicNav
+      }
+      brand={site.wordmark}
+      palette={site.theme}
+      footer={!kitRoute && <Footer site={site} />}
       account={account}
     >
       <RouteErrorBoundary key={key}>
@@ -81,20 +125,51 @@ export default function App() {
           <Routes>
             <Route
               path="/login"
-              element={user ? <Navigate to="/" replace /> : <Login />}
+              element={user ? <Navigate to={destination} replace /> : <Login />}
             />
             <Route
               path="/"
               element={
-                <Protected>
-                  <Dashboard />
-                </Protected>
+                <Program
+                  site={site}
+                  destination={user ? destination : "/login"}
+                />
+              }
+            />
+            <Route
+              path="/signup"
+              element={
+                user ? <Navigate to={destination} replace /> : <Signup />
+              }
+            />
+            <Route path="/logout" element={<Logout />} />
+            <Route
+              path="/account"
+              element={user ? <Account /> : <Navigate to="/login" replace />}
+            />
+            {Object.entries(site.legal).map(([slug, doc]) => (
+              <Route
+                key={slug}
+                path={"/" + slug}
+                element={<Legal document={doc} />}
+              />
+            ))}
+            <Route
+              path="/dashboard"
+              element={
+                user?.role === "admin" ? (
+                  <Navigate to="/admin" replace />
+                ) : (
+                  <Protected headings={site.headings}>
+                    <Dashboard />
+                  </Protected>
+                )
               }
             />
             <Route
               path="/teams"
               element={
-                <Protected>
+                <Protected headings={site.headings}>
                   <EntityTable config={entityPages.teams} />
                 </Protected>
               }
@@ -102,7 +177,7 @@ export default function App() {
             <Route
               path="/players"
               element={
-                <Protected>
+                <Protected headings={site.headings}>
                   <EntityTable config={entityPages.players} />
                 </Protected>
               }
@@ -110,7 +185,7 @@ export default function App() {
             <Route
               path="/tournaments"
               element={
-                <Protected>
+                <Protected headings={site.headings}>
                   <Tournaments />
                 </Protected>
               }
@@ -118,7 +193,7 @@ export default function App() {
             <Route
               path="/matches"
               element={
-                <Protected>
+                <Protected headings={site.headings}>
                   <Matches />
                 </Protected>
               }
@@ -126,7 +201,7 @@ export default function App() {
             <Route
               path="/sponsors"
               element={
-                <Protected>
+                <Protected headings={site.headings}>
                   <Sponsors />
                 </Protected>
               }
@@ -134,7 +209,7 @@ export default function App() {
             <Route
               path="/leaderboard"
               element={
-                <Protected>
+                <Protected headings={site.headings}>
                   <Leaderboard />
                 </Protected>
               }
@@ -142,7 +217,7 @@ export default function App() {
             <Route
               path="/queries"
               element={
-                <Protected>
+                <Protected headings={site.headings}>
                   <QueryLab />
                 </Protected>
               }
@@ -150,15 +225,15 @@ export default function App() {
             <Route
               path="/admin"
               element={
-                <Protected adminOnly>
-                  <AdminOverview />
+                <Protected headings={site.headings} adminOnly>
+                  <AdminOverview adminLinks={site.adminLinks} />
                 </Protected>
               }
             />
             <Route
               path="/admin/tournaments"
               element={
-                <Protected adminOnly>
+                <Protected headings={site.headings} adminOnly>
                   <Tournaments />
                 </Protected>
               }
@@ -166,7 +241,7 @@ export default function App() {
             <Route
               path="/admin/matches"
               element={
-                <Protected adminOnly>
+                <Protected headings={site.headings} adminOnly>
                   <Matches />
                 </Protected>
               }
@@ -174,7 +249,7 @@ export default function App() {
             <Route
               path="/admin/teams"
               element={
-                <Protected adminOnly>
+                <Protected headings={site.headings} adminOnly>
                   <AdminTeams />
                 </Protected>
               }
@@ -182,7 +257,7 @@ export default function App() {
             <Route
               path="/admin/sponsors"
               element={
-                <Protected adminOnly>
+                <Protected headings={site.headings} adminOnly>
                   <Sponsors />
                 </Protected>
               }

@@ -7,7 +7,7 @@ SELECT t.team_id, t.name AS team_name, g.name AS game_name, t.region,
        (1 + (SELECT COUNT(*)
              FROM Teams AS t2
              WHERE t2.game_id = t.game_id
-               AND (t2.points > t.points OR (t2.points = t.points AND (t2.name < t.name OR (t2.name = t.name AND t2.team_id < t.team_id))))) AS game_rank
+               AND (t2.points > t.points OR (t2.points = t.points AND (t2.name < t.name OR (t2.name = t.name AND t2.team_id < t.team_id)))))) AS game_rank
 FROM Teams AS t
 JOIN Games AS g ON g.game_id = t.game_id;
 

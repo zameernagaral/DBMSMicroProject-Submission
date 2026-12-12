@@ -1,24 +1,26 @@
-/**
- * src/config/readonlyDb.js
- *
- * A SEPARATE mysql2 pool using the esports_readonly MySQL user.
- * This user has GRANT SELECT only — no INSERT/UPDATE/DELETE/DROP/ALTER.
- * multipleStatements is intentionally left at its default (false).
- */
-import mysql from 'mysql2/promise';
-import 'dotenv/config';
+import { createPool } from './db.js';
+import { env } from './env.js';
 
-const readonlyPool = mysql.createPool({
-  host:     process.env.DB_HOST          || 'localhost',
-  port:     Number(process.env.DB_PORT   || 3306),
-  user:     process.env.READONLY_DB_USER || 'esports_readonly',
-  password: process.env.READONLY_DB_PASSWORD,          // must be set in .env
-  database: process.env.DB_NAME          || 'esports_management',
-  waitForConnections: true,
-  connectionLimit:    5,
-  queueLimit:         0,
-  // multipleStatements defaults to false — keep it that way (extra safety)
-  decimalNumbers: true,
-});
+const endpoint = (url) => new URL(url).hostname.replace(/-pooler(?=\.)/, '');
+if (env.READONLY_DATABASE_URL) {
+  const app = new URL(env.DATABASE_URL);
+  const reader = new URL(env.READONLY_DATABASE_URL);
+  if (endpoint(app) !== endpoint(reader) || app.pathname !== reader.pathname || app.username === reader.username) {
+    throw new Error('Query Lab requires a separate read-only role on the application database.');
+  }
+}
+if (env.SANDBOX_DATABASE_URL && endpoint(env.SANDBOX_DATABASE_URL) === endpoint(env.DATABASE_URL)) {
+  throw new Error('Sandbox SQL requires a separate Postgres endpoint.');
+}
 
-export default readonlyPool;
+export const readonlyPool = env.READONLY_DATABASE_URL
+  ? createPool(env.READONLY_DATABASE_URL, 5)
+  : null;
+
+export const sandboxPool = env.SANDBOX_DATABASE_URL
+  ? createPool(env.SANDBOX_DATABASE_URL, 2)
+  : null;
+
+export async function closeQueryPools() {
+  await Promise.all([readonlyPool?.end(), sandboxPool?.end()]);
+}

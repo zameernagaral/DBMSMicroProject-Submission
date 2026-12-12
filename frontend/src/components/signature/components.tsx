@@ -139,7 +139,16 @@ export function CookieConsentBanner({
     onConsent?.(next);
   }
 
-  if (choice) return <p role="status">Cookie preference saved.</p>;
+  if (choice)
+    return (
+      <button
+        className="shell-control"
+        type="button"
+        onClick={() => setChoice(null)}
+      >
+        Change cookie preferences
+      </button>
+    );
   return (
     <section className="cookie-banner" aria-labelledby={heading}>
       <h2 id={heading}>Cookie preferences</h2>

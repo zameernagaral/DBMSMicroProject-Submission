@@ -2,12 +2,12 @@
 
 Based on [Atharv Joshi’s Arena Control project](https://github.com/coder-joshi/DBMS-MICRO-PROJECT). This repository contains the imported project and the design and scaffold work for this submission.
 
-A DBMS course project for managing esports games, teams, rosters, tournaments, fixtures, results, prizes, sponsors, and user access. The database is the core of the project: schema rules, views, procedures, triggers, and example queries are hand-written and kept in `/database`. The Express API uses raw parameterized `mysql2` SQL; it does not use an ORM.
+A DBMS course project for managing esports games, teams, rosters, tournaments, fixtures, results, prizes, sponsors, and user access. The database is the core of the project: schema rules, views, procedures, triggers, and example queries are hand-written and kept in `/database`. The Express API uses raw parameterized PostgreSQL SQL; it does not use an ORM.
 
 ## Stack
 
-- **Database:** MySQL 8 / InnoDB
-- **Backend:** Node.js, Express, `mysql2/promise`
+- **Database:** PostgreSQL on Neon
+- **Backend:** Node.js, Express, `pg`
 - **Frontend:** React, Vite, Tailwind CSS
 - **Authentication:** JWT with `admin` and `viewer` roles; bcrypt password hashes
 
@@ -26,7 +26,7 @@ scripts/
   setup-db.sh               Fresh database setup, SQL objects, and seed data
   upgrade-phase4-db.sh      Upgrade a database created before Phase 4
 backend/
-  src/config/               MySQL pool
+  src/config/               PostgreSQL pool
   src/middleware/           JWT authorization and database error mapping
   src/routes/               Auth, CRUD, competition, user, and analytics routes
   scripts/create-admin.js   Securely creates or resets an admin password
@@ -34,69 +34,16 @@ frontend/
   src/pages/                Login, dashboard, entity pages, leaderboard, query lab
 ```
 
-## Setup
+## Run with Neon
 
-Prerequisites: MySQL 8, Node.js with npm, and a database setup account allowed to create the project database, tables, views, routines, and triggers. With binary logging enabled, MySQL can additionally require the SUPER privilege (or the server setting `log_bin_trust_function_creators=1`) to create triggers. Use a MySQL administrator for the one-time setup if your app account receives error 1419; keep the app account in `backend/.env` for normal API connections.
+1. Install dependencies with `npm ci`, `npm --prefix backend ci`, and `npm --prefix frontend ci`.
+2. Run `neon deploy` from the repository root to refresh the ignored `.env.local`. The web API uses the pooled `DATABASE_URL`. Migrations use `DATABASE_URL_UNPOOLED`.
+3. Copy `backend/.env.example` to `backend/.env` for a new checkout. Set `AUTH_SECRET`, `JWT_SECRET`, and `WEBHOOK_SIGNING_SECRET` to separate values generated with `openssl rand -hex 32`.
+4. Run `npm --prefix backend run db:migrate` and `npm --prefix backend run db:query-role`. The query-role script provisions the restricted Query Lab account and records its URL in the ignored backend env file.
+5. Set `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`, `SEED_USER_EMAIL`, and `SEED_USER_PASSWORD`. Run `npm --prefix backend run db:seed` to create `admin_demo` and `viewer_demo`. Add `-- --with-demo-fixtures` to seed the esports sample data on an empty database.
+6. Run `npm run build` and `NODE_ENV=production npm start` from the root. Open `http://localhost:3000/login` and check `http://localhost:3000/api/v1/healthz`.
 
-### 1. Create and seed the database
-
-From the project root, run this for a fresh database:
-
-```bash
-DB_USER=root DB_PASSWORD='your-mysql-password' ./scripts/setup-db.sh
-```
-
-The script creates `esports_management`, installs the schema and advanced SQL objects, then inserts the development seed. It is intended for a fresh database. If a previous setup stopped midway, rerun with the explicit `--reset` option to drop and rebuild this project database: `DB_USER=root DB_PASSWORD='your-mysql-password' ./scripts/setup-db.sh --reset`. This deletes all data in `esports_management`; use a MySQL account with DROP privilege. Use the upgrade script for an existing Phase 2 database you want to preserve. For a database created with the earlier Phase 2 schema, run the incremental Phase 4 upgrade instead:
-
-```bash
-DB_USER=root DB_PASSWORD='your-mysql-password' ./scripts/upgrade-phase4-db.sh
-```
-
-Optional connection variables are `DB_HOST` and `DB_PORT` (defaults: local host and MySQL's default port). The seed includes 6 games, 20 teams, 80 players, 5 tournaments, and 50 matches, along with roster, registration, venue, sponsor, prize, and result data.
-
-Confirm the core seed counts in MySQL:
-
-```sql
-USE esports_management;
-SELECT 'Games' AS entity, COUNT(*) AS total FROM Games
-UNION ALL SELECT 'Teams', COUNT(*) FROM Teams
-UNION ALL SELECT 'Players', COUNT(*) FROM Players
-UNION ALL SELECT 'Tournaments', COUNT(*) FROM Tournaments
-UNION ALL SELECT 'Matches', COUNT(*) FROM Matches;
-```
-
-### 2. Configure and start the API
-
-```bash
-cd backend
-cp .env.example .env
-```
-
-Edit `backend/.env` with your MySQL credentials and a random `JWT_SECRET` of at least 32 characters. For the custom SQL query feature, also run `database/readonly_user.sql` and set `READONLY_DB_PASSWORD` to the password configured for `esports_readonly` (the example value is only a placeholder). Then install dependencies and bootstrap an admin account:
-
-```bash
-npm install
-ADMIN_USERNAME=admin_demo \
-ADMIN_EMAIL=admin@example.test \
-ADMIN_PASSWORD='choose-a-strong-password' \
-npm run create-admin
-npm run dev
-```
-
-The API listens on `http://localhost:3000`. Check `GET /api/health` for API/database connectivity. The seed's password hash is deliberately a placeholder; run `create-admin` before trying to log in.
-
-### 3. Start the frontend
-
-In a second terminal:
-
-```bash
-cd frontend
-npm install
-cp .env.example .env
-npm run dev
-```
-
-Open the Vite URL (normally `http://localhost:5173`) and sign in with the admin account. Create viewer accounts through the admin-only `POST /api/auth/users` endpoint. The frontend hides create, edit, and delete controls from viewers; the API enforces the same read-only role.
+The PostgreSQL schema, stored procedures, triggers, and rollback live in `database/postgres/`. The original MySQL scripts are available as course project references. Configure a separate `SANDBOX_DATABASE_URL` to enable the Query Lab's rollback exercises.
 
 ## ER diagram
 

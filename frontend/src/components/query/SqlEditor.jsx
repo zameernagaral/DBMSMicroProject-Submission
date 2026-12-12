@@ -1,7 +1,7 @@
 /**
  * src/components/query/SqlEditor.jsx
  *
- * CodeMirror 6 SQL editor — MySQL dialect, light theme, autocomplete,
+ * CodeMirror 6 SQL editor — PostgreSQL dialect, light theme, autocomplete,
  * line numbers, keyboard shortcut (Ctrl/Cmd+Enter → run).
  *
  * Props:
@@ -16,7 +16,7 @@ import { EditorView, keymap, lineNumbers, highlightActiveLine, drawSelection } f
 import { EditorState, Compartment } from '@codemirror/state';
 import { defaultKeymap, historyKeymap, history, indentWithTab } from '@codemirror/commands';
 import { bracketMatching, indentOnInput, syntaxHighlighting, defaultHighlightStyle } from '@codemirror/language';
-import { sql, MySQL } from '@codemirror/lang-sql';
+import { sql, PostgreSQL } from '@codemirror/lang-sql';
 import { autocompletion, closeBrackets } from '@codemirror/autocomplete';
 
 // The editor shares the application surface and semantic color tokens.
@@ -91,7 +91,7 @@ export default function SqlEditor({ value, onChange, onRun, schema, readOnly = f
         indentOnInput(),
         bracketMatching(),
         closeBrackets(),
-        sql({ dialect: MySQL, schema: schemaForCM, upperCaseKeywords: true }),
+        sql({ dialect: PostgreSQL, schema: schemaForCM, upperCaseKeywords: true }),
         syntaxHighlighting(defaultHighlightStyle),
         autocompletion({ override: undefined }),
         keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),

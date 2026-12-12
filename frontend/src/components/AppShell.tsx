@@ -12,6 +12,8 @@ type Props = {
   navItems: readonly ShellItem[];
   account?: { username: string; signOut: () => void };
   palette?: unknown;
+  brand: string;
+  footer?: ReactNode;
 };
 
 function ShellNavLink({
@@ -28,7 +30,14 @@ function ShellNavLink({
   );
 }
 
-export function AppShell({ children, navItems, account, palette }: Props) {
+export function AppShell({
+  children,
+  navItems,
+  account,
+  palette,
+  brand,
+  footer,
+}: Props) {
   const { pathname, key } = useLocation();
   const [scrolled, setScrolled] = useState(() => window.scrollY > 0);
   useEffect(() => {
@@ -47,8 +56,8 @@ export function AppShell({ children, navItems, account, palette }: Props) {
       </a>
       <header className="shell-header" data-scrolled={scrolled}>
         <div className="shell-container shell-bar">
-          <Link className="shell-brand" to="/" aria-label="ARENA/CTRL home">
-            ARENA<span>/</span>CTRL
+          <Link className="shell-brand" to="/" aria-label={brand + " home"}>
+            {brand}
           </Link>
           {navItems.length > 0 && (
             <>
@@ -115,6 +124,9 @@ export function AppShell({ children, navItems, account, palette }: Props) {
             {(close) =>
               account ? (
                 <>
+                  <NavLink to="/account" onClick={() => close()}>
+                    Account settings
+                  </NavLink>
                   <span className="shell-account-name">{account.username}</span>
                   <button
                     className="shell-control"
@@ -143,6 +155,7 @@ export function AppShell({ children, navItems, account, palette }: Props) {
       >
         {children}
       </main>
+      {footer}
     </div>
   );
 }

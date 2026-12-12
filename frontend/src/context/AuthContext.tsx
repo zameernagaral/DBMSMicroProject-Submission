@@ -6,7 +6,8 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { post } from "../lib/api";
+import { LoadingSkeleton } from "../components/RouteStates";
+import { get, post } from "../lib/api";
 
 type User = { username: string; role: "admin" | "viewer" };
 type Auth = {
@@ -25,19 +26,29 @@ function isUser(value: unknown): value is User {
   );
 }
 
-function readUser(): User | null {
-  try {
-    const value: unknown = JSON.parse(
-      localStorage.getItem("arena_user") || "null",
-    );
-    return isUser(value) ? value : null;
-  } catch {
-    return null;
-  }
-}
-
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState(readUser);
+  const [user, setUser] = useState<User | null>(null);
+  const [checking, setChecking] = useState(() =>
+    Boolean(localStorage.getItem("arena_token")),
+  );
+  const [unavailable, setUnavailable] = useState(false);
+  useEffect(() => {
+    if (!localStorage.getItem("arena_token")) return;
+    let active = true;
+    get("/auth/me")
+      .then((data) => {
+        if (active && isUser(data.user)) setUser(data.user);
+      })
+      .catch(() => {
+        if (active && localStorage.getItem("arena_token")) setUnavailable(true);
+      })
+      .finally(() => {
+        if (active) setChecking(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
   const value = useMemo<Auth>(
     () => ({
       user,
@@ -46,7 +57,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!isUser(data?.user) || typeof data.token !== "string")
           throw new Error("Invalid sign-in response");
         localStorage.setItem("arena_token", data.token);
-        localStorage.setItem("arena_user", JSON.stringify(data.user));
         setUser(data.user);
       },
       logout() {
@@ -64,6 +74,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("arena:unauthorized", logout);
   }, [value]);
 
+  if (checking) return <LoadingSkeleton />;
+  if (unavailable)
+    return (
+      <main className="reading">
+        <h1>Session unavailable</h1>
+        <button onClick={() => location.reload()}>Retry</button>
+      </main>
+    );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

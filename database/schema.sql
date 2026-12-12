@@ -220,5 +220,5 @@ CREATE TABLE IF NOT EXISTS Saved_Queries (
   created_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT fk_sq_user FOREIGN KEY (user_id) REFERENCES Users(user_id) ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT uq_sq_user_name UNIQUE (user_id, name),
-  INDEX idx_sq_user_updated (user_id, updated_at)
+  INDEX idx_sq_user_created (user_id, created_at)
 ) ENGINE=InnoDB;

@@ -6,6 +6,14 @@ import { authenticate, requireAdmin } from '../middleware/auth.js';
 
 const router = Router();
 
+router.get('/me', authenticate, async (req, res, next) => {
+  try {
+    const [users] = await pool.execute('SELECT username, role FROM users WHERE user_id = ?', [req.user.userId]);
+    if (!users.length) return res.status(401).json({ error: 'Account unavailable.' });
+    res.json({ user: users[0] });
+  } catch (error) { next(error); }
+});
+
 router.post('/login', async (req, res, next) => {
   try {
     const { username, password } = req.body ?? {};
@@ -27,7 +35,7 @@ router.post('/users', authenticate, requireAdmin, async (req, res, next) => {
     }
     const passwordHash = await bcrypt.hash(password, 12);
     // Store only the password hash and return the generated user ID.
-    const [result] = await pool.execute('INSERT INTO Users (username, email, password_hash, role) VALUES (?, ?, ?, ?)', [username.trim(), email.trim(), passwordHash, role]);
+    const [result] = await pool.execute('INSERT INTO Users (username, email, password_hash, role) VALUES (?, ?, ?, ?) RETURNING user_id AS id', [username.trim(), email.trim(), passwordHash, role]);
     res.status(201).json({ id: result.insertId, username: username.trim(), email: email.trim(), role });
   } catch (err) { next(err); }
 });

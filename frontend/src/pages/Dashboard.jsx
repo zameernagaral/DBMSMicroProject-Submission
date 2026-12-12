@@ -39,26 +39,7 @@ export default function Dashboard() {
       .catch((err) => setError(err.message));
   }, []);
   return (
-    <div className="grid-noise -m-8 min-h-[calc(100vh-81px)] p-8 max-md:-m-4 max-md:p-4">
-      <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <div className="mb-2 text-sm font-semibold text-muted">
-            2026 season
-          </div>
-          <h2 className="max-w-2xl text-4xl font-bold leading-tight max-sm:text-3xl">
-            Your next move, at a glance.
-          </h2>
-          <p className="mt-2 max-w-xl text-sm text-muted">
-            A live read on the competition, rosters and event calendar.
-          </p>
-        </div>
-        <Link
-          to="/matches"
-          className="inline-flex items-center gap-2 rounded-sm border border-line bg-panel px-4 py-2.5 text-sm font-bold text-ink hover:border-accent/40"
-        >
-          Open match schedule <ArrowUpRight size={14} />
-        </Link>
-      </div>
+    <div className="dashboard">
       <ErrorNote message={error} />
       {!stats ? (
         <Loading label="Loading live operations…" />
@@ -67,7 +48,7 @@ export default function Dashboard() {
           <div className="mb-3">
             <h2 className="text-xl font-semibold">Season totals</h2>
           </div>
-          <div className="grid grid-cols-4 gap-3 max-xl:grid-cols-2 max-sm:grid-cols-1">
+          <div className="grid grid-cols-4 gap-3 max-xl:grid-cols-2">
             {cards.map(({ key, label, icon: Icon, to }) => (
               <Link
                 to={to}

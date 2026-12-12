@@ -2,10 +2,25 @@ import { mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import config from "../../../docs/design/vql.json" with { type: "json" };
 
 const shots = fileURLToPath(new URL("../../shots/", import.meta.url));
+
+process.loadEnvFile(
+  fileURLToPath(new URL("../../../backend/.env", import.meta.url)),
+);
+async function login(page: Page, admin = false) {
+  await page.goto("/login");
+  await page
+    .getByLabel("Username or email")
+    .fill(admin ? "admin_demo" : "viewer_demo");
+  await page
+    .getByLabel("Password", { exact: true })
+    .fill(process.env[admin ? "SEED_ADMIN_PASSWORD" : "SEED_USER_PASSWORD"]!);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(admin ? "/admin$" : "/dashboard$"));
+}
 
 for (const route of config.routes.filter((entry) => entry.ready)) {
   test(`${route.path} visual quality`, async ({ page }, testInfo) => {
@@ -15,6 +30,8 @@ for (const route of config.routes.filter((entry) => entry.ready)) {
       if (message.type() === "error") errors.push(message.text());
     });
 
+    if (["/dashboard", "/account", "/logout", "/admin"].includes(route.path))
+      await login(page, route.path === "/admin");
     const response = await page.goto(route.path);
     expect(response?.ok()).toBe(true);
     if (route.devOnly)
@@ -45,12 +62,19 @@ for (const route of config.routes.filter((entry) => entry.ready)) {
     await expect(page.locator("body")).toHaveCSS("font-family", /Inter/);
 
     const button = page.locator('[data-vql="primary-button"]').first();
-    await expect(button).toBeVisible();
-    await expect(button).toHaveCSS("background-color", "rgb(156, 60, 34)");
-    await expect(button).toHaveCSS("color", "rgb(255, 253, 247)");
-    await expect(button).toHaveCSS("border-radius", "6px");
-    await expect(button).toHaveCSS("min-height", "44px");
-
+    if (
+      ["/dev/kit", "/", "/login", "/logout", "/signup", "/account"].includes(
+        route.path,
+      )
+    ) {
+      await expect(button).toBeVisible();
+      await expect(button).toHaveCSS("background-color", "rgb(156, 60, 34)");
+      await expect(button).toHaveCSS("color", "rgb(255, 253, 247)");
+      await expect(button).toHaveCSS("border-radius", "6px");
+      await expect(button).toHaveCSS("min-height", "44px");
+    }
+    if (route.path === "/dashboard")
+      await expect(page.getByText("Season totals")).toBeVisible();
     const imageIssues = await page
       .locator('img, svg[role="img"]')
       .evaluateAll(async (images) => {
@@ -136,7 +160,7 @@ for (const route of config.routes.filter((entry) => entry.ready)) {
     await mkdir(shots, { recursive: true });
     const filename = route.path.split("/").filter(Boolean).join("-") || "home";
     await page.screenshot({
-      path: resolve(shots, `${filename}-${testInfo.project.name}.png`),
+      path: resolve(shots, `${testInfo.project.name}-${filename}.png`),
       fullPage: true,
       animations: "disabled",
     });
@@ -148,7 +172,13 @@ for (const route of config.routes.filter((entry) => entry.ready)) {
     await expect(skip).toHaveCSS("outline-width", "2px");
 
     const trigger = page.getByRole("button", {
-      name: testInfo.project.name === "mobile" ? "Menu" : "Workspace",
+      exact: true,
+      name:
+        testInfo.project.name === "mobile"
+          ? "Menu"
+          : route.devOnly
+            ? "Workspace"
+            : "Account",
     });
     await trigger.focus();
     await page.keyboard.press("Enter");
@@ -180,53 +210,56 @@ for (const route of config.routes.filter((entry) => entry.ready)) {
   });
 }
 
-test("public, viewer, and admin routes share navbar geometry", async ({
+test("viewer session survives reload, admin is guarded, and logout clears access", async ({
   page,
 }) => {
-  await page.route("**/api/**", (route) =>
-    route.fulfill({ json: { status: "ok", data: [], total: 0 } }),
-  );
-  const geometry = () =>
-    page.locator(".shell-bar").evaluate((bar) => {
-      const header = bar.closest("header");
-      const brand = bar.querySelector(".shell-brand");
-      const account = bar.querySelector(".shell-account button");
-      return {
-        width: bar.getBoundingClientRect().width,
-        height: header?.getBoundingClientRect().height,
-        border: header && getComputedStyle(header).borderBottom,
-        logoX: brand?.getBoundingClientRect().x,
-        accountX: account?.getBoundingClientRect().x,
-        accountHeight: account?.getBoundingClientRect().height,
-      };
-    });
-
-  await page.goto("/login");
+  await login(page);
+  await page.reload();
+  await expect(page.getByText("Season totals")).toBeVisible();
+  await page.goto("/admin");
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await page.goto("/logout");
+  await expect(page).toHaveURL(/\/login$/);
+  await page.goto("/dashboard");
+  await expect(page).toHaveURL(/\/login$/);
+});
+test("admin opens the admin workspace directly", async ({ page }) => {
+  await login(page, true);
+  await page.goto("/dashboard");
+  await expect(page).toHaveURL(/\/admin$/);
   await expect(
-    page.getByRole("heading", { name: "Sign in", level: 1 }),
+    page.getByRole("heading", { name: "Admin overview" }),
   ).toBeVisible();
-  const publicGeometry = await geometry();
+});
 
-  for (const role of ["viewer", "admin"]) {
-    await page.evaluate((nextRole) => {
-      localStorage.setItem(
-        "arena_user",
-        JSON.stringify({ username: "VQL", role: nextRole }),
-      );
-    }, role);
-    await page.goto("/admin");
-    await expect(
-      page.getByRole("heading", {
-        level: 1,
-        name: role === "viewer" ? "Page not found" : "Admin overview",
-      }),
-    ).toBeVisible();
-    expect(await geometry()).toEqual(publicGeometry);
+test("public and signed-in pages align the brand and account controls", async ({
+  page,
+}) => {
+  async function bounds() {
+    await expect(page.locator(".shell-brand")).toBeVisible();
+    return Promise.all(
+      [".shell-header", ".shell-brand", ".shell-account > button"].map(
+        (selector) => page.locator(selector).boundingBox(),
+      ),
+    );
   }
+  await page.goto("/");
+  const publicShell = await bounds();
+  await login(page);
+  expect(await bounds()).toEqual(publicShell);
+  await page.goto("/logout");
+  await expect(page).toHaveURL(/\/login$/);
+  await login(page, true);
+  expect(await bounds()).toEqual(publicShell);
+});
 
-  await page.goto("/teams");
-  await expect(
-    page.getByRole("heading", { name: "Teams", level: 1 }),
-  ).toBeVisible();
-  expect(await geometry()).toEqual(publicGeometry);
+test("cookie choices persist and can be withdrawn", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Allow optional" }).click();
+  await page.reload();
+  await page.getByRole("button", { name: "Change cookie preferences" }).click();
+  await page.getByRole("button", { name: "Essential only" }).click();
+  expect(
+    await page.evaluate(() => localStorage.getItem("arena_cookie_consent")),
+  ).toBe("essential");
 });

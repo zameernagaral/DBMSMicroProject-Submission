@@ -25,7 +25,43 @@
     },
     {
       "path": "/",
-      "ready": false
+      "ready": true
+    },
+    {
+      "path": "/login",
+      "ready": true
+    },
+    {
+      "path": "/signup",
+      "ready": true
+    },
+    {
+      "path": "/privacy",
+      "ready": true
+    },
+    {
+      "path": "/terms",
+      "ready": true
+    },
+    {
+      "path": "/cookies",
+      "ready": true
+    },
+    {
+      "path": "/dashboard",
+      "ready": true
+    },
+    {
+      "path": "/account",
+      "ready": true
+    },
+    {
+      "path": "/admin",
+      "ready": true
+    },
+    {
+      "path": "/logout",
+      "ready": true
     }
   ],
   "VQL_CMD": "npm --prefix frontend run vql"

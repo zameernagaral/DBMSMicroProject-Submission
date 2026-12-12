@@ -1,4 +1,3 @@
-import 'dotenv/config';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -7,6 +6,8 @@ import express from 'express';
 import cors from 'cors';
 import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
 import pool from './config/db.js';
+import { closeQueryPools } from './config/readonlyDb.js';
+import siteRoutes from './routes/site.routes.js';
 import authRoutes from './routes/auth.routes.js';
 import crudRoutes from './routes/crud.routes.js';
 import userRoutes from './routes/users.routes.js';
@@ -14,10 +15,6 @@ import competitionRoutes from './routes/competition.routes.js';
 import analyticsRoutes from './routes/analytics.routes.js';
 import queryRoutes from './routes/query.routes.js';
 import { errorHandler, notFound } from './middleware/errors.js';
-
-if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
-  throw new Error('JWT_SECRET must be set to at least 32 characters. Copy .env.example to .env and configure it.');
-}
 
 const app = express();
 const production = process.env.NODE_ENV === 'production';
@@ -33,7 +30,7 @@ app.use(express.json({ limit: '1mb' }));
 const queryLimiter = rateLimit({
   windowMs: 60 * 1000,
   max: 30,
-  keyGenerator: (req) => req.user?.user_id?.toString() ?? ipKeyGenerator(req.ip),
+  keyGenerator: (req) => req.user?.userId?.toString() ?? ipKeyGenerator(req.ip),
   // The limiter runs before route authentication, so requests are grouped by normalized IP.
   standardHeaders: true,
   legacyHeaders: false,
@@ -46,19 +43,29 @@ app.get('/api/health', async (req, res, next) => {
     res.json({ status: 'ok', database: 'connected' });
   } catch (err) { next(err); }
 });
+app.get(['/api/v1/healthz', '/api/v1/readyz'], async (_req, res) => {
+  const started = performance.now();
+  try {
+    await pool.execute('SELECT 1');
+    res.json({ status: 'ok', db: 'connected', engine: 'postgres', latencyMs: Math.round(performance.now() - started) });
+  } catch {
+    res.status(503).json({ status: 'unavailable', db: 'disconnected', engine: 'postgres' });
+  }
+});
+app.use('/api/v1', siteRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/analytics', analyticsRoutes);
+app.use('/api/query', queryLimiter, queryRoutes);
 app.use('/api', competitionRoutes);
 app.use('/api', crudRoutes);
-app.use('/api/query', queryLimiter, queryRoutes);
 const frontend = fileURLToPath(new URL('../../frontend/dist/', import.meta.url));
 const index = join(frontend, 'index.html');
 if (production && existsSync(index)) {
   const pages = new Set([
     '/', '/login', '/teams', '/players', '/tournaments', '/matches', '/sponsors',
     '/leaderboard', '/queries', '/admin', '/admin/tournaments', '/admin/matches',
-    '/admin/teams', '/admin/sponsors',
+    '/admin/teams', '/admin/sponsors', '/account', '/dashboard', '/signup', '/privacy', '/terms', '/cookies', '/logout',
   ]);
   app.use((req, res, next) => {
     if (req.path === '/api' || req.path.startsWith('/api/')) return notFound(req, res, next);
@@ -76,11 +83,12 @@ app.use(notFound);
 app.use(errorHandler);
 
 const port = Number(process.env.PORT || 3000);
+await pool.execute('SELECT 1');
 const server = app.listen(port, () => console.log(`Esports API listening on http://localhost:${port}`));
 
 async function shutdown() {
   server.close(async () => {
-    await pool.end();
+    await Promise.all([pool.end(), closeQueryPools()]);
     process.exit(0);
   });
 }

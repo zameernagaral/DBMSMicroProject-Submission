@@ -1,17 +1,8 @@
 # Esports Management API (Phase 3)
 
-Express REST API using MySQL 8, `mysql2/promise` and hand-written parameterized SQL. Database DDL and seed SQL remain in the repository `/database` directory.
+Express REST API using pooled PostgreSQL connections from Neon and hand-written parameterized SQL. Follow the [root setup guide](../README.md#run-with-neon) for migration, seed data, and startup.
 
-## Start
-
-1. Create and seed the database, including the advanced SQL objects, from the repository root: `DB_USER=root DB_PASSWORD='your-password' ./scripts/setup-db.sh`. Existing Phase 2 databases can install the added match-participant table and DB features with `DB_USER=root DB_PASSWORD='your-password' ./scripts/upgrade-phase4-db.sh`.
-2. In `backend`, copy `.env.example` to `.env` and set DB credentials plus a random `JWT_SECRET` of at least 32 characters. For the custom SQL query feature, run `/database/readonly_user.sql` and set `READONLY_DB_PASSWORD` to the same password used for that MySQL account (the example value is only a placeholder).
-3. Run `npm install`.
-4. Bootstrap an admin (works with the seeded demo username too):
-   ```bash
-   ADMIN_USERNAME=admin_demo ADMIN_EMAIL=admin@example.test ADMIN_PASSWORD='choose-a-password' npm run create-admin
-   ```
-5. Start with `npm run dev` (or `npm start`). Health check: `GET http://localhost:3000/api/health`.
+Health and readiness are available at `/api/v1/healthz` and `/api/v1/readyz`. For development, run `npm run dev` inside `backend/` and start Vite separately.
 
 ## Authentication and access
 
