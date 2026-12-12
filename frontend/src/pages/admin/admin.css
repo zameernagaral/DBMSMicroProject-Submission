@@ -41,6 +41,13 @@
   border-radius: var(--radius);
   background: var(--surface);
 }
+.admin-filter {
+  max-width: 240px;
+  margin-bottom: 16px;
+}
+.admin-bar .signature-button {
+  text-decoration: none;
+}
 .admin-table table {
   width: 100%;
 }

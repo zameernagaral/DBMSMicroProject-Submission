@@ -1,7 +1,81 @@
 import { createHmac } from "node:crypto";
+import { lookup } from "node:dns/promises";
+import { isIP } from "node:net";
 import jwt from "jsonwebtoken";
 import pool from "../config/db.js";
 import { transaction } from "../config/transaction.js";
+
+export function isPrivateOrReservedIp(ip) {
+  const normalized = ip.trim().toLowerCase().replace(/^\[|\]$/g, "");
+  const mappedMatch = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(normalized);
+  if (mappedMatch) return isPrivateOrReservedIp(mappedMatch[1]);
+  const mappedHexMatch = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i.exec(normalized);
+  if (mappedHexMatch) {
+    const hi = Number.parseInt(mappedHexMatch[1], 16);
+    const lo = Number.parseInt(mappedHexMatch[2], 16);
+    return isPrivateOrReservedIp(
+      `${(hi >> 8) & 255}.${hi & 255}.${(lo >> 8) & 255}.${lo & 255}`,
+    );
+  }
+
+  const version = isIP(normalized);
+  if (version === 4) {
+    const parts = normalized.split(".").map(Number);
+    const [a, b] = parts;
+    if (a === 0 || a === 10 || a === 127) return true;
+    if (a === 169 && b === 254) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true;
+    if (a >= 224) return true;
+    return false;
+  }
+  if (version === 6) {
+    if (normalized === "::" || normalized === "::1") return true;
+    if (normalized.startsWith("fe8") || normalized.startsWith("fe9") || normalized.startsWith("fea") || normalized.startsWith("feb")) return true;
+    if (normalized.startsWith("fc") || normalized.startsWith("fd")) return true;
+    if (normalized.startsWith("ff")) return true;
+    return false;
+  }
+  return true;
+}
+
+/**
+ * @param {string} rawUrl
+ * @param {(hostname: string, options: { all: true }) => Promise<Array<{ address: string }>>} [resolveDns]
+ */
+export async function assertSafeExternalUrl(rawUrl, resolveDns = lookup) {
+  let parsed;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    throw new Error("Invalid destination URL.");
+  }
+  if (parsed.protocol !== "https:" || parsed.username || parsed.password) {
+    throw new Error("Delivery requires an HTTPS destination without credentials.");
+  }
+  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (
+    !host ||
+    host === "localhost" ||
+    host.endsWith(".localhost") ||
+    host.endsWith(".local") ||
+    host.endsWith(".internal")
+  ) {
+    throw new Error("Destination host is restricted.");
+  }
+  if (isIP(host)) {
+    if (isPrivateOrReservedIp(host)) {
+      throw new Error("Destination IP is restricted.");
+    }
+    return parsed;
+  }
+  const addresses = await resolveDns(host, { all: true });
+  if (!addresses.length || addresses.some((entry) => isPrivateOrReservedIp(entry.address))) {
+    throw new Error("Destination resolves to a restricted network address.");
+  }
+  return parsed;
+}
 
 export async function enqueue(
   client,
@@ -88,10 +162,7 @@ async function deliver(job) {
       throw new Error("Webhook destination is missing configuration.");
     endpoint = new URL(process.env.AUTOMATION_WEBHOOK_URL);
   }
-  if (endpoint.protocol !== "https:" || endpoint.username || endpoint.password)
-    throw new Error(
-      "Delivery requires an HTTPS destination without credentials.",
-    );
+  await assertSafeExternalUrl(endpoint.href);
   const body = JSON.stringify(message);
   headers["X-Arena-Signature"] = "sha256=" + signature(body);
   let response;

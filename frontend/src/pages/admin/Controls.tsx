@@ -17,14 +17,26 @@ export const adminDelete = (path: string) => del("/v1/admin/" + path);
 export type Cell = string | number | boolean | null;
 export type Row = Record<string, Cell>;
 
+export const shortTime = (value: Cell) =>
+  value
+    ? new Date(String(value)).toLocaleString(undefined, {
+        day: "numeric",
+        month: "short",
+        hour: "2-digit",
+        minute: "2-digit",
+      })
+    : "—";
+
 export function DataTable({
   fields,
   rows,
   actions,
+  format,
 }: {
   fields: string[];
   rows: Row[];
   actions?: (row: Row) => ReactNode;
+  format?: Record<string, (value: Cell) => ReactNode>;
 }) {
   if (!rows.length) return <p>No records found.</p>;
   return (
@@ -49,7 +61,11 @@ export function DataTable({
           {rows.map((row, index) => (
             <tr key={index}>
               {fields.map((field) => (
-                <td key={field}>{String(row[field] ?? "")}</td>
+                <td key={field}>
+                  {format?.[field]
+                    ? format[field](row[field])
+                    : String(row[field] ?? "")}
+                </td>
               ))}
               {actions && <td>{actions(row)}</td>}
             </tr>

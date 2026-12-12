@@ -3,6 +3,7 @@ import {
   ArrowUpRight,
   CalendarClock,
   CircleDollarSign,
+  ClipboardList,
   Gamepad2,
   Users,
   Trophy,
@@ -46,7 +47,7 @@ export default function Dashboard() {
       ) : (
         <>
           <div className="mb-3">
-            <h2 className="text-xl font-semibold">Season totals</h2>
+            <h2 className="text-3xl font-normal">Season totals</h2>
           </div>
           <div className="grid grid-cols-4 gap-3 max-xl:grid-cols-2">
             {cards.map(({ key, label, icon: Icon, to }) => (
@@ -68,7 +69,7 @@ export default function Dashboard() {
           <div className="mt-4 grid grid-cols-[1.4fr_1fr] gap-4 max-lg:grid-cols-1">
             <Panel className="overflow-hidden">
               <div className="border-b border-line p-4">
-                <h2 className="text-xl font-semibold">Competition activity</h2>
+                <h2 className="text-3xl font-normal">Competition activity</h2>
               </div>
               <div className="grid grid-cols-2 divide-x divide-line">
                 <div className="p-5">
@@ -102,11 +103,12 @@ export default function Dashboard() {
               </div>
             </Panel>
             <Panel className="p-4">
-              <h2 className="mb-3 text-xl font-semibold">Shortcuts</h2>
+              <h2 className="mb-3 text-3xl font-normal">Shortcuts</h2>
               <div className="space-y-2">
                 {[
                   [Swords, "Open match schedule", "/matches"],
                   [Trophy, "View tournament standings", "/tournaments"],
+                  [ClipboardList, "Request a roster transfer", "/rosters"],
                   [Zap, "Run a SQL query", "/queries"],
                 ].map(([Icon, label, to]) => (
                   <Link

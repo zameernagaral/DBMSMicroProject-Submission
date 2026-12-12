@@ -1,5 +1,5 @@
-/** @param {{ development?: boolean, apiUrl?: string }} [options] */
-export function securityHeaders({ development = false, apiUrl = '' } = {}) {
+/** @param {{ development?: boolean, apiUrl?: string, sentryDsn?: string }} [options] */
+export function securityHeaders({ development = false, apiUrl = '', sentryDsn = '' } = {}) {
   const connect = ["'self'"];
   if (apiUrl && !apiUrl.startsWith('/')) {
     const url = new URL(apiUrl);
@@ -7,6 +7,16 @@ export function securityHeaders({ development = false, apiUrl = '' } = {}) {
       throw new Error('VITE_API_URL must be a relative path or an HTTP(S) URL without credentials.');
     }
     connect.push(url.origin);
+  }
+  if (sentryDsn) {
+    try {
+      const dsnUrl = new URL(sentryDsn);
+      if (dsnUrl.protocol === 'https:' && !connect.includes(dsnUrl.origin)) {
+        connect.push(dsnUrl.origin);
+      }
+    } catch {
+      /* Ignore malformed optional DSN in CSP connect-src */
+    }
   }
   const images = [...connect, 'data:'];
   if (development) connect.push('ws://localhost:*', 'ws://127.0.0.1:*');

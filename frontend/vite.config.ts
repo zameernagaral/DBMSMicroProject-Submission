@@ -44,19 +44,66 @@ function devKitBoundary(): Plugin {
 }
 
 export default defineConfig(({ mode }) => {
-  const { VITE_API_URL } = loadEnv(mode, process.cwd(), "VITE_");
+  const { VITE_API_URL, VITE_SENTRY_DSN } = loadEnv(mode, process.cwd(), "VITE_");
+  const apiBase = VITE_API_URL || "http://localhost:3000/api";
+  const backendOrigin = apiBase.startsWith("http")
+    ? new URL(apiBase).origin
+    : "http://localhost:3000";
   const url = new URL(vql.DEV_URL);
   return {
-    plugins: [react(), devKitBoundary()],
+    plugins: [
+      react(),
+      devKitBoundary(),
+      {
+        name: "arena-sitemap-proxy",
+        configureServer(server) {
+          server.middlewares.use(async (req, res, next) => {
+            if (req.url !== "/sitemap.xml") return next();
+            try {
+              const upstream = await fetch(`${backendOrigin}/sitemap.xml`);
+              const xml = await upstream.text();
+              res.writeHead(upstream.status, {
+                "Content-Type": "application/xml; charset=utf-8",
+              });
+              res.end(xml);
+            } catch {
+              next();
+            }
+          });
+        },
+        configurePreviewServer(server) {
+          server.middlewares.use(async (req, res, next) => {
+            if (req.url !== "/sitemap.xml") return next();
+            try {
+              const upstream = await fetch(`${backendOrigin}/sitemap.xml`);
+              const xml = await upstream.text();
+              res.writeHead(upstream.status, {
+                "Content-Type": "application/xml; charset=utf-8",
+              });
+              res.end(xml);
+            } catch {
+              next();
+            }
+          });
+        },
+      },
+    ],
     server: {
       host: url.hostname,
       port: Number(url.port),
       strictPort: true,
       headers: securityHeaders({
         development: true,
-        apiUrl: VITE_API_URL || "http://localhost:3000/api",
+        apiUrl: apiBase,
+        sentryDsn: VITE_SENTRY_DSN,
       }),
     },
-    preview: { headers: securityHeaders({ apiUrl: VITE_API_URL }) },
+    preview: {
+      proxy: { "/api": backendOrigin },
+      headers: securityHeaders({
+        apiUrl: VITE_API_URL,
+        sentryDsn: VITE_SENTRY_DSN,
+      }),
+    },
   };
 });

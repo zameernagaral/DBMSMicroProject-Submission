@@ -21,6 +21,7 @@ import {
   adminPut,
   Collection,
   DataTable,
+  shortTime,
   type Row,
 } from "./Controls";
 import "./admin.css";
@@ -72,6 +73,16 @@ type Health = {
   integrations: Record<string, boolean>;
 };
 
+const kpiLabels: Record<string, string> = {
+  pending_requests: "pending deletion requests",
+};
+const requestBadge: Record<string, string> = {
+  pending: "status-registration",
+  approved: "status-completed",
+  rejected: "status-cancelled",
+  cancelled: "status-planned",
+};
+
 function Overview() {
   const { data, error } = useAdminData<{
     totals: Row;
@@ -91,22 +102,26 @@ function Overview() {
         {Object.entries(data.totals).map(([key, value]) => (
           <div className="signature-card" key={key}>
             <strong>{value}</strong>
-            <p>{key.replaceAll("_", " ")}</p>
+            <p>{kpiLabels[key] ?? key.replaceAll("_", " ")}</p>
           </div>
         ))}
       </div>
-      <Link className="signature-button is-secondary" to="/admin/users">
-        Review data deletion requests
-      </Link>
+      <div className="admin-bar">
+        <Link className="signature-button is-secondary" to="/admin/users">
+          Review data deletion requests
+        </Link>
+      </div>
       <h2>Recent audit activity</h2>
       <DataTable
         fields={["occurred_at", "actor_id", "operation", "target"]}
         rows={data.audit}
+        format={{ occurred_at: shortTime }}
       />
       <h2>Recent automation runs</h2>
       <DataTable
-        fields={["occurred_at", "automation_id", "event", "status"]}
+        fields={["occurred_at", "event", "status"]}
         rows={data.executions}
+        format={{ occurred_at: shortTime }}
       />
     </>
   );
@@ -659,14 +674,13 @@ function RostersAdmin() {
       </SignatureCard>
 
       <SignatureCard heading="Transfer request queue">
-        <div className="admin-bar">
+        <div className="admin-filter signature-field">
           <label htmlFor="admin-roster-filter">Status filter</label>
           <select
             id="admin-roster-filter"
             className="field"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            style={{ width: "auto", minWidth: "160px" }}
           >
             <option value="all">All</option>
             <option value="pending">Pending</option>
@@ -705,7 +719,13 @@ function RostersAdmin() {
                           ? `Add (${req.proposed_role})`
                           : "Remove"}
                       </td>
-                      <td>{req.status}</td>
+                      <td>
+                        <span
+                          className={`status-badge ${requestBadge[req.status] ?? "status-planned"}`}
+                        >
+                          {req.status}
+                        </span>
+                      </td>
                       <td>
                         {req.status === "pending" ? (
                           <input

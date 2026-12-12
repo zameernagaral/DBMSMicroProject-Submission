@@ -73,20 +73,88 @@ export function useSite() {
   return { site, error };
 }
 
-function usePageMetadata(page: Page | undefined) {
+function upsertMeta(attr: "name" | "property", key: string, content: string) {
+  let tag = document.head.querySelector<HTMLMetaElement>(
+    `meta[${attr}="${key}"]`,
+  );
+  const created = !tag;
+  if (!tag) {
+    tag = document.createElement("meta");
+    tag.setAttribute(attr, key);
+    document.head.append(tag);
+  }
+  const previous = tag.content;
+  tag.content = content;
+  return () => {
+    if (created) tag?.remove();
+    else if (tag) tag.content = previous;
+  };
+}
+
+function usePageMetadata(
+  meta:
+    | {
+        title: string;
+        description: string;
+        siteName?: string;
+        schemaType?: "WebSite" | "WebPage";
+      }
+    | undefined,
+) {
+  const { pathname } = useLocation();
   useEffect(() => {
-    if (!page) return;
-    const title = document.title;
-    const description = document.createElement("meta");
-    description.name = "description";
-    description.content = page.description;
-    document.title = page.title;
-    document.head.append(description);
+    if (!meta) return;
+    const prevTitle = document.title;
+    const cleanTitle = meta.title.trim() || "Arena Control";
+    const cleanDesc =
+      meta.description.trim() ||
+      "Follow team rosters, match results and tournament standings in the Arena Control database.";
+    const canonicalHref = window.location.origin + pathname;
+
+    document.title = cleanTitle;
+    const restoreDesc = upsertMeta("name", "description", cleanDesc);
+    const restoreOgTitle = upsertMeta("property", "og:title", cleanTitle);
+    const restoreOgDesc = upsertMeta("property", "og:description", cleanDesc);
+    const restoreOgUrl = upsertMeta("property", "og:url", canonicalHref);
+
+    let canonical = document.head.querySelector<HTMLLinkElement>(
+      'link[rel="canonical"]',
+    );
+    const createdCanonical = !canonical;
+    if (!canonical) {
+      canonical = document.createElement("link");
+      canonical.rel = "canonical";
+      document.head.append(canonical);
+    }
+    const prevCanonical = canonical.href;
+    canonical.href = canonicalHref;
+
+    const ldJson = document.createElement("script");
+    ldJson.type = "application/ld+json";
+    ldJson.dataset.arenaSeo = "true";
+    ldJson.text = JSON.stringify({
+      "@context": "https://schema.org",
+      "@type": meta.schemaType ?? "WebPage",
+      name: cleanTitle,
+      description: cleanDesc,
+      url: canonicalHref,
+      ...(meta.siteName
+        ? { publisher: { "@type": "Organization", name: meta.siteName } }
+        : {}),
+    });
+    document.head.append(ldJson);
+
     return () => {
-      document.title = title;
-      description.remove();
+      document.title = prevTitle;
+      restoreDesc();
+      restoreOgTitle();
+      restoreOgDesc();
+      restoreOgUrl();
+      ldJson.remove();
+      if (createdCanonical) canonical?.remove();
+      else if (canonical) canonical.href = prevCanonical;
     };
-  }, [page]);
+  }, [meta, pathname]);
 }
 
 export function Program({
@@ -96,7 +164,13 @@ export function Program({
   site: Site;
   destination: string;
 }) {
-  usePageMetadata(site.pages.find((page) => page.slug === "home"));
+  const homePage = site.pages.find((page) => page.slug === "home");
+  usePageMetadata({
+    title: homePage?.title || `${site.businessName} · Esports Management`,
+    description: homePage?.description || site.hero.body || site.description,
+    siteName: site.businessName,
+    schemaType: "WebSite",
+  });
   return (
     <>
       <section className="kit-hero program-hero">
@@ -143,6 +217,8 @@ export function CmsSections({ sections }: { sections: PublishedSection[] }) {
           <img
             src={API_URL + "/v1/site/media/" + section.imageId}
             alt={section.alt ?? ""}
+            loading="lazy"
+            decoding="async"
           />
         )}
         {section.ctaLabel && section.ctaPath && (
@@ -200,6 +276,10 @@ export function Footer({ site }: { site: Site }) {
 }
 
 export function Legal({ document }: { document: Section }) {
+  usePageMetadata({
+    title: `${document.title} · Arena Control`,
+    description: document.body.slice(0, 160),
+  });
   return (
     <article className="reading">
       <h1>{document.title}</h1>
