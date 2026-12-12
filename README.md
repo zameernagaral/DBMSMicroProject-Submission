@@ -4,7 +4,7 @@ A full-stack esports operations and tournament management app built on PostgreSQ
 
 *Originally based on [Atharv Joshi's Arena Control DBMS project](https://github.com/coder-joshi/DBMS-MICRO-PROJECT).*
 
-- **Live Demo:** `[Add live HTTPS URL after Step 4]`
+- **Live Demo:** https://dbmsmicroproject-submission.onrender.com
 - **Deploy Guide:** [docs/DEPLOY.md](docs/DEPLOY.md) · **Security & Perf Audit:** [docs/HARDEN-REPORT.md](docs/HARDEN-REPORT.md)
 
 ## Architecture

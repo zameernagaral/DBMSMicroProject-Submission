@@ -1,5 +1,11 @@
 # Handoff
 
+## 2026-12-13 — `/deploy` (Gemini 4 Neon · Medium)
+- **Changed:** `.github/workflows/ci.yml`, `backend/src/server.js`, `README.md`, `docs/DEPLOY.md`, `docs/TASKS.md`.
+- **Status:** `lint`, `typecheck`, `node --check`, and live Render + Neon Postgres deployment verified at `https://dbmsmicroproject-submission.onrender.com` (`/api/v1/healthz` OK, `/dev/kit` 404, role-pure `/admin` CMS roundtrip).
+- **Blockers:** None.
+- **Next:** Commit `README.md`, `docs/DEPLOY.md`, `docs/TASKS.md`, and `docs/HANDOFF.md` to `main`; all planned steps are complete.
+
 ## 2026-12-13 — `/harden` (Gemini 4 Carbon · High)
 - **Changed:** `automation-runner.js` (SSRF), `auth.routes.js`/`users.routes.js`, `sentry.js`/`telemetry.ts`/`errors.js`/`RouteStates.tsx`/`env.js`/`security-headers.mjs`, `008_harden_indexes` + `neon-migrate.js`, `neon-backup.js`/`neon-restore-drill.js`, `index.html`/`Program.tsx`/`robots.txt`/`server.js`/`vite.config.ts`, `ssrf.test.ts`/`harden-security.test.ts`, `docs/HARDEN-REPORT.md`, `docs/TASKS.md`.
 - **Status:** `gitleaks`, `semgrep` (0), `npm audit` (0), `db:backup`/`db:restore:drill`, `vitest` (6 files / 11 tests), `vql` (48 passed, 2 skipped), and Pass B (LCP 372 ms, CLS 0, 0px overflow across 360–1440px) all passed.
@@ -17,9 +23,3 @@
 - **Status:** `db:migrate`, `env:check`, `typecheck`, `lint`, `vite build`, `vitest` (4 files / 8 tests), and `vql` (48 passed, 2 skipped) all passed against live Neon Postgres.
 - **Blockers:** None.
 - **Next:** Commit on `feat/roster-transfers`, run `git tag slice-roster-transfers`, then `/critique`.
-
-## 2026-12-12 — `/admin` (Gemini 4 Neon · Medium)
-- **Changed:** `docs/TASKS.md` (marked `/admin` `[x]`); admin control plane already committed at `0c19b01`.
-- **Status:** `env:check`, `typecheck`, `lint`, `vitest` (4 passed), `vite build`, and `vql` (43 passed, 1 mobile skip) all passed against live Neon Postgres.
-- **Blockers:** None.
-- **Next:** Run `git tag v3-admin` after committing `docs/TASKS.md`, then `/critique` (or `/feature`).

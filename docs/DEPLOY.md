@@ -46,7 +46,7 @@ Paste these into your hosting provider's Environment / Secrets dashboard (never 
 
 ### Build & Start Commands (Host Dashboard)
 
-- **Install & Build Command:** `npm ci && npm --prefix backend ci && npm --prefix frontend ci && npm --prefix frontend run build`
+- **Install & Build Command:** `npm ci && npm --prefix backend ci && npm --prefix frontend ci --include=dev && npm --prefix frontend run build`
 - **Start Command:** `npm --prefix backend start`
 - **Health Check Path:** `/api/v1/healthz`
 
