@@ -181,6 +181,16 @@
 .signature-empty { padding: 16px; background: var(--bg); border-radius: var(--radius); }
 .signature-empty p { color: var(--muted); }
 .signature-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; }
+.roster-list { list-style: none; margin: 0; padding: 0; }
+.roster-list li { display: grid; gap: 8px; padding-block: 14px; border-top: 1px solid var(--line); }
+.roster-list li:first-child { border-top: 0; padding-top: 0; }
+.roster-list-main { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.roster-list-main span, .roster-list-note { color: var(--muted); font-size: 14px; }
+.roster-list-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.roster-list-note { overflow-wrap: anywhere; }
+@media (width >= 900px) {
+  .roster-list li { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); align-items: center; gap: 24px; }
+}
 
 @media (width < 1024px) {
   .shell-bar { gap: 8px; }

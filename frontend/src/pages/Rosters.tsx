@@ -295,7 +295,7 @@ export default function Rosters() {
         </p>
       )}
 
-      <div className="grid min-w-0 gap-6 lg:grid-cols-2">
+      <div className="grid min-w-0 items-start gap-6 lg:grid-cols-2">
         <SignatureCard heading="Request a roster transfer">
           <form onSubmit={submitTransfer} className="w-full" noValidate>
             <div className="signature-field">
@@ -445,7 +445,7 @@ export default function Rosters() {
                       <td className="py-2 pr-3 font-medium">{member.gamer_tag}</td>
                       <td className="py-2 pr-3">{member.role}</td>
                       <td className="py-2 pr-3">{member.country}</td>
-                      <td className="py-2">
+                      <td className="whitespace-nowrap py-2">
                         {String(member.join_date).slice(0, 10)}
                       </td>
                     </tr>
@@ -464,49 +464,31 @@ export default function Rosters() {
 
       <SignatureCard heading="Tournament lock status">
         {data.tournaments.length > 0 ? (
-          <div
-            className="overflow-x-auto"
-            tabIndex={0}
-            role="region"
-            aria-label="Tournament lock status"
-          >
-            <table className="w-full text-left text-sm tabular-nums">
-              <thead>
-                <tr>
-                  <th className="py-2 pr-3">Tournament</th>
-                  <th className="py-2 pr-3">Game</th>
-                  <th className="py-2 pr-3">Event status</th>
-                  <th className="py-2 pr-3">Roster window</th>
-                  <th className="py-2">Note</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.tournaments.map((t) => (
-                  <tr key={t.tournament_id}>
-                    <td className="py-2 pr-3 font-medium">{t.name}</td>
-                    <td className="py-2 pr-3">{t.game_name}</td>
-                    <td className="py-2 pr-3">
-                      <span className={`status-badge status-${t.status}`}>
-                        {t.status}
-                      </span>
-                    </td>
-                    <td className="py-2 pr-3">
-                      <span
-                        className={`status-badge ${
-                          t.locked ? "status-cancelled" : "status-completed"
-                        }`}
-                      >
-                        {t.locked ? "Locked" : "Open"}
-                      </span>
-                    </td>
-                    <td className="py-2 text-muted">
-                      {t.lock_reason || "Transfers open"}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <ul className="roster-list" aria-label="Tournament lock status">
+            {data.tournaments.map((t) => (
+              <li key={t.tournament_id}>
+                <div className="roster-list-main">
+                  <strong>{t.name}</strong>
+                  <span>{t.game_name}</span>
+                </div>
+                <div className="roster-list-meta">
+                  <span className={`status-badge status-${t.status}`}>
+                    {t.status}
+                  </span>
+                  <span
+                    className={`status-badge ${
+                      t.locked ? "status-cancelled" : "status-completed"
+                    }`}
+                  >
+                    {t.locked ? "Locked" : "Open"}
+                  </span>
+                  <span className="roster-list-note">
+                    {t.lock_reason || "Transfers open"}
+                  </span>
+                </div>
+              </li>
+            ))}
+          </ul>
         ) : (
           <SignatureEmptyState title="No tournaments scheduled">
             Tournaments will appear here once an administrator creates an event.
@@ -516,66 +498,42 @@ export default function Rosters() {
 
       <SignatureCard heading="My transfer requests">
         {data.requests.length > 0 ? (
-          <div
-            className="overflow-x-auto"
-            tabIndex={0}
-            role="region"
-            aria-label="My transfer requests"
-          >
-            <table className="w-full text-left text-sm tabular-nums">
-              <thead>
-                <tr>
-                  <th className="py-2 pr-3">Tournament</th>
-                  <th className="py-2 pr-3">Team</th>
-                  <th className="py-2 pr-3">Player</th>
-                  <th className="py-2 pr-3">Move</th>
-                  <th className="py-2 pr-3">Status</th>
-                  <th className="py-2 pr-3">Review note</th>
-                  <th className="py-2">Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.requests.map((req) => (
-                  <tr key={req.request_id}>
-                    <td className="py-2 pr-3 font-medium">
-                      {req.tournament_name}
-                    </td>
-                    <td className="py-2 pr-3">{req.team_name}</td>
-                    <td className="py-2 pr-3">{req.gamer_tag}</td>
-                    <td className="py-2 pr-3">
-                      {req.action === "add"
-                        ? `Add (${req.proposed_role})`
-                        : "Remove"}
-                    </td>
-                    <td className="py-2 pr-3">
-                      <span
-                        className={`status-badge ${
-                          badgeClass[req.status] ?? "status-planned"
-                        }`}
-                      >
-                        {req.status}
-                      </span>
-                    </td>
-                    <td className="py-2 pr-3 text-muted">
-                      {req.review_note || req.note || "—"}
-                    </td>
-                    <td className="py-2">
-                      {req.status === "pending" && req.request_id > 0 ? (
-                        <SignatureButton
-                          variant="secondary"
-                          onClick={() => void cancelRequest(req.request_id)}
-                        >
-                          Cancel
-                        </SignatureButton>
-                      ) : (
-                        <span className="text-muted">—</span>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <ul className="roster-list" aria-label="My transfer requests">
+            {data.requests.map((req) => (
+              <li key={req.request_id}>
+                <div className="roster-list-main">
+                  <strong>
+                    {req.action === "add"
+                      ? `Add · ${req.gamer_tag} (${req.proposed_role})`
+                      : `Remove · ${req.gamer_tag}`}
+                  </strong>
+                  <span>
+                    {req.team_name} · {req.tournament_name}
+                  </span>
+                </div>
+                <div className="roster-list-meta">
+                  <span
+                    className={`status-badge ${
+                      badgeClass[req.status] ?? "status-planned"
+                    }`}
+                  >
+                    {req.status}
+                  </span>
+                  <span className="roster-list-note">
+                    {req.review_note || req.note || "No note"}
+                  </span>
+                  {req.status === "pending" && req.request_id > 0 && (
+                    <SignatureButton
+                      variant="secondary"
+                      onClick={() => void cancelRequest(req.request_id)}
+                    >
+                      Cancel request
+                    </SignatureButton>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
         ) : (
           <SignatureEmptyState title="No transfer requests yet">
             Use the request form above to add or remove a player from a team

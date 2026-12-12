@@ -1,5 +1,17 @@
 # Handoff
 
+## 2026-12-13 — `/critique` (Claude Sonnet 5.5 · High)
+- **Changed:** `Rosters.tsx`, `foundation.css`, `ControlPlane.tsx`, `Controls.tsx`, `admin.css`, `Dashboard.jsx`, `docs/TASKS.md` (5 approved polish edits on `feat/roster-transfers`).
+- **Status:** `typecheck`, `lint`, `vite build`, and `vql` (48 passed, 2 skipped) passed against live Neon Postgres.
+- **Blockers:** None (6 rejected test rows remain in live `roster_transfer_requests` from test runs).
+- **Next:** Commit on `feat/roster-transfers`, tag `git tag slice-roster-transfers`, merge to `main`, then `/harden`.
+
+## 2026-12-13 — `/feature` (Gemini 4 Neon · Medium)
+- **Changed:** `007_roster_transfers` migration + `neon-migrate.js`, `rosters.routes.js`, `server.js`, `admin-resources.js`, `rosters.ts`, `Rosters.tsx`, `App.tsx`, `ControlPlane.tsx`, `Controls.tsx`, `foundation.css`, `vql.json`, `rosters.test.ts` (unit & integration), `rosters.spec.ts`, `vql.spec.ts`, `docs/TASKS.md` on `feat/roster-transfers`.
+- **Status:** `db:migrate`, `env:check`, `typecheck`, `lint`, `vite build`, `vitest` (4 files / 8 tests), and `vql` (48 passed, 2 skipped) all passed against live Neon Postgres.
+- **Blockers:** None.
+- **Next:** Commit on `feat/roster-transfers`, run `git tag slice-roster-transfers`, then `/critique`.
+
 ## 2026-12-12 — `/admin` (Gemini 4 Neon · Medium)
 - **Changed:** `docs/TASKS.md` (marked `/admin` `[x]`); admin control plane already committed at `0c19b01`.
 - **Status:** `env:check`, `typecheck`, `lint`, `vitest` (4 passed), `vite build`, and `vql` (43 passed, 1 mobile skip) all passed against live Neon Postgres.
