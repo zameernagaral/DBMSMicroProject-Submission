@@ -1,6 +1,5 @@
 import { useEffect, lazy, Suspense, type ReactNode } from "react";
 import {
-  Link,
   Navigate,
   Route,
   Routes,
@@ -22,12 +21,15 @@ import {
   Account,
   Footer,
   Legal,
+  PublishedPage,
+  CmsSections,
   Program,
   Signup,
   useSite,
   type Site,
 } from "./pages/Program";
 
+const Admin = lazy(() => import("./pages/admin/ControlPlane"));
 const Dashboard = lazy(() => import("./pages/Dashboard"));
 const Tournaments = lazy(() => import("./pages/Tournaments"));
 const Matches = lazy(() => import("./pages/Matches"));
@@ -41,38 +43,13 @@ const DevKit = import.meta.env.DEV
 function Protected({
   children,
   headings,
-  adminOnly = false,
 }: {
   children: ReactNode;
   headings: Site["headings"];
-  adminOnly?: boolean;
 }) {
   const { user } = useAuth();
   if (!user) return <Navigate to="/login" replace />;
-  if (adminOnly && user.role !== "admin")
-    return <Navigate to="/dashboard" replace />;
   return <Layout headings={headings}>{children}</Layout>;
-}
-
-function AdminOverview({ adminLinks }: Pick<Site, "adminLinks">) {
-  return (
-    <ul className="admin-links">
-      {adminLinks.slice(1).map(({ label, to }) => (
-        <li key={to}>
-          <Link to={to}>{label}</Link>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function AdminTeams() {
-  return (
-    <div className="admin-links">
-      <EntityTable config={entityPages.teams} />
-      <EntityTable config={entityPages.players} />
-    </div>
-  );
 }
 
 function Logout() {
@@ -106,15 +83,23 @@ export default function App() {
     ...site.userNav,
     { label: "Admin", links: site.adminLinks },
   ];
+  if (/^\/admin(?:\/|$)/i.test(pathname)) {
+    if (!user) return <Navigate to="/login" replace />;
+    if (user.role !== "admin") return <Navigate to="/dashboard" replace />;
+    return (
+      <RouteErrorBoundary key={key}>
+        <Suspense fallback={<LoadingSkeleton />}>
+          <Admin
+            site={site}
+            account={{ username: user.username, signOut: logout }}
+          />
+        </Suspense>
+      </RouteErrorBoundary>
+    );
+  }
   return (
     <AppShell
-      navItems={
-        kitRoute || user?.role === "admin"
-          ? adminNav
-          : user
-            ? site.userNav
-            : site.publicNav
-      }
+      navItems={kitRoute ? adminNav : user ? site.userNav : site.publicNav}
       brand={site.wordmark}
       palette={site.theme}
       footer={!kitRoute && <Footer site={site} />}
@@ -130,10 +115,25 @@ export default function App() {
             <Route
               path="/"
               element={
-                <Program
-                  site={site}
-                  destination={user ? destination : "/login"}
-                />
+                site.maintenance && user?.role !== "admin" ? (
+                  <section className="reading">
+                    <h1>Maintenance</h1>
+                    <p>The tournament program will return shortly.</p>
+                  </section>
+                ) : (
+                  <>
+                    <Program
+                      site={site}
+                      destination={user ? destination : "/login"}
+                    />
+                    <CmsSections
+                      sections={
+                        site.pages.find((page) => page.slug === "home")
+                          ?.sections ?? []
+                      }
+                    />
+                  </>
+                )
               }
             />
             <Route
@@ -223,44 +223,8 @@ export default function App() {
               }
             />
             <Route
-              path="/admin"
-              element={
-                <Protected headings={site.headings} adminOnly>
-                  <AdminOverview adminLinks={site.adminLinks} />
-                </Protected>
-              }
-            />
-            <Route
-              path="/admin/tournaments"
-              element={
-                <Protected headings={site.headings} adminOnly>
-                  <Tournaments />
-                </Protected>
-              }
-            />
-            <Route
-              path="/admin/matches"
-              element={
-                <Protected headings={site.headings} adminOnly>
-                  <Matches />
-                </Protected>
-              }
-            />
-            <Route
-              path="/admin/teams"
-              element={
-                <Protected headings={site.headings} adminOnly>
-                  <AdminTeams />
-                </Protected>
-              }
-            />
-            <Route
-              path="/admin/sponsors"
-              element={
-                <Protected headings={site.headings} adminOnly>
-                  <Sponsors />
-                </Protected>
-              }
+              path="/pages/:slug"
+              element={<PublishedPage pages={site.pages} />}
             />
             {DevKit && <Route path="/dev/kit" element={<DevKit />} />}
             <Route path="*" element={<NotFound />} />

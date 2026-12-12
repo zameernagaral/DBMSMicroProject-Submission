@@ -8,6 +8,7 @@ export function securityHeaders({ development = false, apiUrl = '' } = {}) {
     }
     connect.push(url.origin);
   }
+  const images = [...connect, 'data:'];
   if (development) connect.push('ws://localhost:*', 'ws://127.0.0.1:*');
 
   const policy = [
@@ -19,7 +20,7 @@ export function securityHeaders({ development = false, apiUrl = '' } = {}) {
     development ? "script-src 'self' 'unsafe-inline'" : "script-src 'self'",
     "style-src 'self' 'unsafe-inline'",
     "font-src 'self'",
-    "img-src 'self' data:",
+    `img-src ${images.join(' ')}`,
     `connect-src ${connect.join(' ')}`,
   ].join('; ');
 

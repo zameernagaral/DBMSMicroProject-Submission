@@ -14,6 +14,7 @@ type Props = {
   palette?: unknown;
   brand: string;
   footer?: ReactNode;
+  admin?: boolean;
 };
 
 function ShellNavLink({
@@ -37,6 +38,7 @@ export function AppShell({
   palette,
   brand,
   footer,
+  admin,
 }: Props) {
   const { pathname, key } = useLocation();
   const [scrolled, setScrolled] = useState(() => window.scrollY > 0);
@@ -49,6 +51,7 @@ export function AppShell({
   return (
     <div
       className="app-shell"
+      data-admin={admin || undefined}
       style={paletteOverrides(palette) as CSSProperties}
     >
       <a className="skip-link" href="#main-content">
@@ -124,9 +127,11 @@ export function AppShell({
             {(close) =>
               account ? (
                 <>
-                  <NavLink to="/account" onClick={() => close()}>
-                    Account settings
-                  </NavLink>
+                  {!admin && (
+                    <NavLink to="/account" onClick={() => close()}>
+                      Account settings
+                    </NavLink>
+                  )}
                   <span className="shell-account-name">{account.username}</span>
                   <button
                     className="shell-control"
@@ -136,7 +141,7 @@ export function AppShell({
                       account.signOut();
                     }}
                   >
-                    Sign out
+                    {admin ? "Logout" : "Sign out"}
                   </button>
                 </>
               ) : (

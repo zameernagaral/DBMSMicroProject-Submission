@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
 import type { ShellItem, ShellLink } from "../components/AppShell";
 import { BracketSheet } from "../components/signature/BracketSheet";
 import {
@@ -8,7 +8,23 @@ import {
   SignatureInput,
 } from "../components/signature/components";
 import { useAuth } from "../context/AuthContext";
-import { get, post } from "../lib/api";
+import { API_URL, get, post } from "../lib/api";
+
+type PublishedSection = {
+  id: number;
+  title: string;
+  body: string;
+  ctaLabel: string | null;
+  ctaPath: string | null;
+  imageId: number | null;
+  alt: string | null;
+};
+type Page = {
+  slug: string;
+  title: string;
+  description: string;
+  sections: PublishedSection[];
+};
 
 type Section = { title: string; body: string };
 export type Site = {
@@ -33,9 +49,12 @@ export type Site = {
   faqs: Section[];
   footerLinks: ShellLink[];
   legal: Record<string, Section>;
+  pages: Page[];
+  maintenance?: boolean;
 };
 
 export function useSite() {
+  const { pathname } = useLocation();
   const [site, setSite] = useState<Site>();
   const [error, setError] = useState("");
   useEffect(() => {
@@ -50,8 +69,24 @@ export function useSite() {
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [pathname]);
   return { site, error };
+}
+
+function usePageMetadata(page: Page | undefined) {
+  useEffect(() => {
+    if (!page) return;
+    const title = document.title;
+    const description = document.createElement("meta");
+    description.name = "description";
+    description.content = page.description;
+    document.title = page.title;
+    document.head.append(description);
+    return () => {
+      document.title = title;
+      description.remove();
+    };
+  }, [page]);
 }
 
 export function Program({
@@ -61,6 +96,7 @@ export function Program({
   site: Site;
   destination: string;
 }) {
+  usePageMetadata(site.pages.find((page) => page.slug === "home"));
   return (
     <>
       <section className="kit-hero program-hero">
@@ -93,6 +129,49 @@ export function Program({
           ))}
         </div>
       </section>
+    </>
+  );
+}
+
+export function CmsSections({ sections }: { sections: PublishedSection[] }) {
+  return sections.map((section) => (
+    <section className="program-section" key={section.id}>
+      <h2>{section.title}</h2>
+      <div>
+        <p>{section.body}</p>
+        {section.imageId && (
+          <img
+            src={API_URL + "/v1/site/media/" + section.imageId}
+            alt={section.alt ?? ""}
+          />
+        )}
+        {section.ctaLabel && section.ctaPath && (
+          <Link className="signature-button is-secondary" to={section.ctaPath}>
+            {section.ctaLabel}
+          </Link>
+        )}
+      </div>
+    </section>
+  ));
+}
+
+export function PublishedPage({ pages }: { pages: Page[] }) {
+  const { slug } = useParams();
+  const page = pages.find((item) => item.slug === slug && slug !== "home");
+  usePageMetadata(page);
+  if (!page)
+    return (
+      <section className="reading">
+        <h1>Page not found</h1>
+        <Link to="/">Home</Link>
+      </section>
+    );
+  return (
+    <>
+      <header className="page-heading">
+        <h1>{page.title}</h1>
+      </header>
+      <CmsSections sections={page.sections} />
     </>
   );
 }

@@ -62,6 +62,26 @@
     {
       "path": "/logout",
       "ready": true
+    },
+    {
+      "path": "/admin/content",
+      "ready": true
+    },
+    {
+      "path": "/admin/collections",
+      "ready": true
+    },
+    {
+      "path": "/admin/users",
+      "ready": true
+    },
+    {
+      "path": "/admin/automations",
+      "ready": true
+    },
+    {
+      "path": "/admin/system",
+      "ready": true
     }
   ],
   "VQL_CMD": "npm --prefix frontend run vql"

@@ -30,14 +30,20 @@ for (const route of config.routes.filter((entry) => entry.ready)) {
       if (message.type() === "error") errors.push(message.text());
     });
 
-    if (["/dashboard", "/account", "/logout", "/admin"].includes(route.path))
-      await login(page, route.path === "/admin");
+    const adminRoute = route.path.startsWith("/admin");
+    if (
+      adminRoute ||
+      ["/dashboard", "/account", "/logout"].includes(route.path)
+    )
+      await login(page, adminRoute);
     const response = await page.goto(route.path);
     expect(response?.ok()).toBe(true);
     if (route.devOnly)
       expect(response?.headers()["x-robots-tag"]).toContain("noindex");
     await expect(page.locator("h1")).toHaveCount(1);
     await expect(page.locator("h1")).toBeVisible();
+    if (adminRoute)
+      await expect(page.getByText("Loading…", { exact: true })).toHaveCount(0);
     await expect(page.locator("body")).not.toContainText(/lorem\s+ipsum/i);
 
     const loadedFonts = await page.evaluate(async (fonts) => {

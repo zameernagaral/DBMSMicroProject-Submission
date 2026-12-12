@@ -46,11 +46,13 @@ async function execute(client, sql, values = []) {
 
 export default {
   execute: (sql, values) => execute(pool, sql, values),
+  query: (sql, values) => pool.query(sql, values),
   end: () => pool.end(),
   async getConnection() {
     const client = await pool.connect();
     return {
       execute: (sql, values) => execute(client, sql, values),
+      query: (sql, values) => client.query(sql, values),
       beginTransaction: () => client.query('BEGIN'),
       commit: () => client.query('COMMIT'),
       rollback: () => client.query('ROLLBACK'),

@@ -7,6 +7,8 @@ import cors from 'cors';
 import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
 import pool from './config/db.js';
 import { closeQueryPools } from './config/readonlyDb.js';
+import adminRoutes from './routes/admin.routes.js';
+import { runAutomations } from './routes/automation-runner.js';
 import siteRoutes from './routes/site.routes.js';
 import authRoutes from './routes/auth.routes.js';
 import crudRoutes from './routes/crud.routes.js';
@@ -52,6 +54,7 @@ app.get(['/api/v1/healthz', '/api/v1/readyz'], async (_req, res) => {
     res.status(503).json({ status: 'unavailable', db: 'disconnected', engine: 'postgres' });
   }
 });
+app.use('/api/v1/admin', adminRoutes);
 app.use('/api/v1', siteRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
@@ -65,7 +68,7 @@ if (production && existsSync(index)) {
   const pages = new Set([
     '/', '/login', '/teams', '/players', '/tournaments', '/matches', '/sponsors',
     '/leaderboard', '/queries', '/admin', '/admin/tournaments', '/admin/matches',
-    '/admin/teams', '/admin/sponsors', '/account', '/dashboard', '/signup', '/privacy', '/terms', '/cookies', '/logout',
+    '/admin/teams', '/admin/sponsors', '/admin/content', '/admin/collections', '/admin/users', '/admin/automations', '/admin/system', '/refund', '/account', '/dashboard', '/signup', '/privacy', '/terms', '/cookies', '/logout',
   ]);
   app.use((req, res, next) => {
     if (req.path === '/api' || req.path.startsWith('/api/')) return notFound(req, res, next);
@@ -76,7 +79,12 @@ if (production && existsSync(index)) {
     if (!req.accepts('html')) return next();
     const path = req.path.toLowerCase().replace(/\/+$/, '') || '/';
     if (path === '/dev/kit') res.set('X-Robots-Tag', 'noindex');
-    res.status(pages.has(path) ? 200 : 404).sendFile(index);
+    if (pages.has(path)) return res.sendFile(index);
+    if (/^\/pages\/[a-z][a-z0-9-]*$/.test(path)) {
+      return pool.query("SELECT 1 FROM pages WHERE slug=$1 AND published",[path.split('/')[2]])
+        .then(result=> res.status(result.rowCount ? 200 : 404).sendFile(index)).catch(next);
+    }
+    res.status(404).sendFile(index);
   });
 }
 app.use(notFound);
@@ -86,7 +94,17 @@ const port = Number(process.env.PORT || 3000);
 await pool.execute('SELECT 1');
 const server = app.listen(port, () => console.log(`Esports API listening on http://localhost:${port}`));
 
+let jobs;
+const runner = setInterval(() => {
+  if (!jobs) jobs = runAutomations()
+    .catch(error => console.error('Automation worker:', error.code ?? error.name))
+    .finally(() => { jobs = undefined; });
+},5000);
+runner.unref();
+
 async function shutdown() {
+  clearInterval(runner);
+  await jobs;
   server.close(async () => {
     await Promise.all([pool.end(), closeQueryPools()]);
     process.exit(0);

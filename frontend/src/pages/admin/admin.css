@@ -1,0 +1,85 @@
+.admin-stack {
+  display: grid;
+  min-width: 0;
+  gap: 20px;
+}
+.admin-stack h2 {
+  font: 400 32px/1.1 var(--font-display);
+}
+.admin-stack .page-heading {
+  margin: 0;
+}
+.admin-stack fieldset {
+  min-width: 0;
+}
+.admin-stack legend {
+  padding-inline: 8px;
+  font-weight: 600;
+}
+.admin-grid,
+.admin-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+  gap: 16px;
+}
+.admin-kpis strong {
+  font: 400 42px/1 var(--font-display);
+}
+.admin-kpis p {
+  margin-top: 8px;
+  color: var(--muted);
+}
+.admin-bar {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.admin-table {
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.admin-table table {
+  width: 100%;
+}
+.admin-table th,
+.admin-table td {
+  padding: 10px;
+  text-align: left;
+  min-width: 95px;
+  max-width: 360px;
+  overflow-wrap: anywhere;
+}
+.admin-table th {
+  font-weight: 600;
+}
+.admin-health {
+  color: var(--status-completed-text);
+}
+.admin-drawer {
+  inset: 0 0 0 auto;
+  height: 100%;
+  max-height: none;
+  width: min(100%, 500px);
+  margin: 0;
+  padding: 24px;
+  background: var(--surface);
+  color: var(--ink);
+  overflow: auto;
+  border-left: 1px solid var(--line);
+}
+.admin-drawer::backdrop {
+  background: rgb(32 41 32 / 55%);
+}
+.admin-drawer h2 {
+  font: 400 40px/1.1 var(--font-display);
+  margin-bottom: 20px;
+}
+[data-admin] .shell-desktop-nav {
+  gap: 12px;
+}
+[data-admin] .shell-desktop-nav a {
+  white-space: nowrap;
+}

@@ -47,3 +47,11 @@ The API maps duplicate keys to HTTP 409, missing foreign keys and check/field vi
 ## Frontend (Phase 5)
 
 Run the React client in a second terminal: `cd frontend && npm install && npm run dev`. Copy `frontend/.env.example` to `frontend/.env` if the API URL differs. See `frontend/README.md` for page and role behavior.
+
+## Admin automation delivery
+
+The Express process checks enabled cron schedules every five seconds. Each schedule uses its configured interval in minutes. A control-plane content save or fulfilled deletion request queues matching enabled automations in the same transaction. A condition matches text in the event subject. Test Fire can run a disabled rule, and uses an empty subject by default. The Record action writes the execution result in Postgres.
+
+For webhook delivery, configure `AUTOMATION_WEBHOOK_URL` as a trusted HTTPS endpoint. Verify `X-Arena-Signature` against HMAC-SHA256 of the raw request body using `WEBHOOK_SIGNING_SECRET`. Use `Idempotency-Key` to deduplicate delivery if the worker is restarted mid-request.
+
+For email delivery, configure a trusted HTTPS relay in `AUTOMATION_MAIL_URL` and set `AUTOMATION_MAIL_TOKEN`, `AUTOMATION_MAIL_TO`, and `AUTOMATION_PUBLIC_ORIGIN`. The relay receives a JSON message with the recipient, subject, text, and headers. Preserve the supplied unsubscribe headers. The public origin serves the unsubscribe endpoint. The System workspace reports which destinations are configured.

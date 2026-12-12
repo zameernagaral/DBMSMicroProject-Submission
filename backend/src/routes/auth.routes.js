@@ -6,12 +6,9 @@ import { authenticate, requireAdmin } from '../middleware/auth.js';
 
 const router = Router();
 
-router.get('/me', authenticate, async (req, res, next) => {
-  try {
-    const [users] = await pool.execute('SELECT username, role FROM users WHERE user_id = ?', [req.user.userId]);
-    if (!users.length) return res.status(401).json({ error: 'Account unavailable.' });
-    res.json({ user: users[0] });
-  } catch (error) { next(error); }
+router.get('/me', authenticate, (req, res) => {
+  const { username, role } = req.user;
+  res.json({ user: {username,role} });
 });
 
 router.post('/login', async (req, res, next) => {

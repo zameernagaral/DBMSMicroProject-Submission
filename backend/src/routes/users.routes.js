@@ -31,6 +31,7 @@ router.put('/:id', async (req, res, next) => {
     if (username !== undefined) { sets.push('username = ?'); values.push(username); }
     if (email !== undefined) { sets.push('email = ?'); values.push(email); }
     if (role !== undefined) {
+      if (String(req.user.userId) === req.params.id && role === 'viewer') return res.status(409).json({ error: 'You cannot demote yourself.' });
       if (!['admin', 'viewer'].includes(role)) return res.status(400).json({ error: 'role must be admin or viewer.' });
       sets.push('role = ?'); values.push(role);
     }
