@@ -1,0 +1,127 @@
+name: CI
+
+on:
+  push:
+    branches: [main, dev, "feat/**", "fix/**"]
+  pull_request:
+    branches: [main, dev]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Lint, Test, Build & VQL
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: arena
+          POSTGRES_PASSWORD: ci_local_pg_password_32_chars_min
+          POSTGRES_DB: arena_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      CI: "true"
+      DATABASE_URL: postgresql://arena:ci_local_pg_password_32_chars_min@127.0.0.1:5432/arena_ci
+      DATABASE_URL_UNPOOLED: postgresql://arena:ci_local_pg_password_32_chars_min@127.0.0.1:5432/arena_ci
+      AUTH_SECRET: ci_ephemeral_auth_secret_0123456789abcdef0123456789abcdef
+      JWT_SECRET: ci_ephemeral_jwt_secret_0123456789abcdef0123456789abcdef
+      WEBHOOK_SIGNING_SECRET: ci_ephemeral_webhook_secret_0123456789abcdef0123456789
+      SEED_ADMIN_EMAIL: ci-admin@arena.local
+      SEED_ADMIN_PASSWORD: CiAdminPass!2026Secure
+      SEED_USER_EMAIL: ci-viewer@arena.local
+      SEED_USER_PASSWORD: CiViewerPass!2026Secure
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            backend/package-lock.json
+            frontend/package-lock.json
+
+      - name: Install dependencies
+        run: |
+          npm ci
+          npm --prefix backend ci
+          npm --prefix frontend ci
+
+      - name: Lint and typecheck
+        run: |
+          npm --prefix frontend run lint
+          npm --prefix frontend run typecheck
+
+      - name: Run database migrations and seed
+        run: |
+          npm --prefix backend run env:check
+          npm --prefix backend run db:migrate
+          npm --prefix backend run db:seed
+
+      - name: Run Vitest unit and integration suite
+        run: |
+          npm --prefix backend start &
+          SERVER_PID=$!
+          trap "kill $SERVER_PID 2>/dev/null || true" EXIT
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:3000/api/v1/healthz > /dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          npm --prefix frontend run test
+
+      - name: Build production frontend
+        run: npm --prefix frontend run build
+
+      - name: Install Playwright Chromium
+        run: npx --prefix frontend playwright install --with-deps chromium
+
+      - name: Run Playwright VQL & E2E suite
+        run: |
+          npm --prefix backend start &
+          SERVER_PID=$!
+          trap "kill $SERVER_PID 2>/dev/null || true" EXIT
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:3000/api/v1/healthz > /dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          npm --prefix frontend run vql
+
+  security:
+    name: Secrets & Static Analysis
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+
+      - name: Scan secrets with Gitleaks
+        uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2.3.9
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Scan source with Semgrep
+        run: |
+          python3 -m pip install --quiet semgrep
+          semgrep scan --config p/javascript --error --no-git-ignore backend/src frontend/src

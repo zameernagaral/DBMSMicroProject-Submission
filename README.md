@@ -1,317 +1,73 @@
 # Arena Control — Esports Management System
 
-Based on [Atharv Joshi’s Arena Control project](https://github.com/coder-joshi/DBMS-MICRO-PROJECT). This repository contains the imported project and the design and scaffold work for this submission.
+A full-stack esports operations and tournament management app built on PostgreSQL (Neon), Express, and React. It manages games, teams, rosters, transfer requests, tournaments, fixtures, results, sponsors, a read-only SQL Query Lab, and a role-isolated `/admin` control plane — using raw parameterized SQL with Row Level Security (no ORM).
 
-A DBMS course project for managing esports games, teams, rosters, tournaments, fixtures, results, prizes, sponsors, and user access. The database is the core of the project: schema rules, views, procedures, triggers, and example queries are hand-written and kept in `/database`. The Express API uses raw parameterized PostgreSQL SQL; it does not use an ORM.
+*Originally based on [Atharv Joshi's Arena Control DBMS project](https://github.com/coder-joshi/DBMS-MICRO-PROJECT).*
+
+- **Live Demo:** `[Add live HTTPS URL after Step 4]`
+- **Deploy Guide:** [docs/DEPLOY.md](docs/DEPLOY.md) · **Security & Perf Audit:** [docs/HARDEN-REPORT.md](docs/HARDEN-REPORT.md)
+
+## Architecture
+
+```mermaid
+flowchart LR
+  Browser["Browser (React + Vite SPA)"] -->|HTTPS| Server["Node / Express Server"]
+  Server -->|"Static /dist (Prod)"| Browser
+  Server -->|"/api/* (Pooled TLS + RLS)"| NeonDB[("Neon Postgres")]
+  Server -->|"/api/query (Read-Only Role)"| NeonDB
+  Server -.->|"Signed Webhooks / Mail (SSRF-guarded)"| External["Automation Endpoints"]
+  Server -.->|"Optional SENTRY_DSN"| Sentry["Error Monitoring"]
+```
 
 ## Stack
 
-- **Database:** PostgreSQL on Neon
-- **Backend:** Node.js, Express, `pg`
-- **Frontend:** React, Vite, Tailwind CSS
-- **Authentication:** JWT with `admin` and `viewer` roles; bcrypt password hashes
+- **Frontend:** React 18, TypeScript, Vite, Tailwind CSS, CodeMirror 6 (SQL editor)
+- **Backend:** Node.js 22, Express 4, `pg` (pooled TLS), Zod env validation, `bcryptjs`, `jsonwebtoken`
+- **Database:** PostgreSQL 16 on Neon (`sslmode=verify-full`, 8 reversible migrations, RLS on `roster_transfer_requests`, dedicated read-only Query Lab role)
+- **Testing & Security:** Vitest (unit & integration), Playwright + axe-core (desktop & mobile VQL/E2E), Gitleaks, Semgrep
 
-## Project layout
+## Key Features
 
-```text
-database/
-  schema.sql                Tables, keys, checks, constraints, and indexes
-  seed.sql                  Development data
-  views.sql                 Leaderboard, player statistics, and standings views
-  procedures.sql            Registration, scheduling, and result procedures
-  triggers.sql              Points, active roster guard, and delete audit triggers
-  queries.sql               Query examples and EXPLAIN comparisons
-  phase4_upgrade.sql        Adds Match_Teams to an earlier Phase 2 database
-scripts/
-  setup-db.sh               Fresh database setup, SQL objects, and seed data
-  upgrade-phase4-db.sh      Upgrade a database created before Phase 4
-backend/
-  src/config/               PostgreSQL pool
-  src/middleware/           JWT authorization and database error mapping
-  src/routes/               Auth, CRUD, competition, user, and analytics routes
-  scripts/create-admin.js   Securely creates or resets an admin password
-frontend/
-  src/pages/                Login, dashboard, entity pages, leaderboard, query lab
-```
+- **Unified App Shell:** Consistent navigation and design tokens across public program pages, `/dashboard`, `/rosters`, and `/admin`.
+- **Strict Role Isolation:** `admin` users route directly to `/admin` (CMS, Theme, Legal, Collections, Users/Privacy, Rosters, Automations, System); standard `viewer` accounts route to `/dashboard`.
+- **Roster Transfers & Locks:** Transactional roster transfer requests protected by Postgres RLS and advisory locks.
+- **SQL Query Lab:** Sandboxed read-only SQL runner with AST validation, 5-second statement timeout, and rate limiting.
 
-## Run with Neon
-
-1. Install dependencies with `npm ci`, `npm --prefix backend ci`, and `npm --prefix frontend ci`.
-2. Run `neon deploy` from the repository root to refresh the ignored `.env.local`. The web API uses the pooled `DATABASE_URL`. Migrations use `DATABASE_URL_UNPOOLED`.
-3. Copy `backend/.env.example` to `backend/.env` for a new checkout. Set `AUTH_SECRET`, `JWT_SECRET`, and `WEBHOOK_SIGNING_SECRET` to separate values generated with `openssl rand -hex 32`.
-4. Run `npm --prefix backend run db:migrate` and `npm --prefix backend run db:query-role`. The query-role script provisions the restricted Query Lab account and records its URL in the ignored backend env file.
-5. Set `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`, `SEED_USER_EMAIL`, and `SEED_USER_PASSWORD`. Run `npm --prefix backend run db:seed` to create `admin_demo` and `viewer_demo`. Add `-- --with-demo-fixtures` to seed the esports sample data on an empty database.
-6. Run `npm run build` and `NODE_ENV=production npm start` from the root. Open `http://localhost:3000/login` and check `http://localhost:3000/api/v1/healthz`.
-
-The PostgreSQL schema, stored procedures, triggers, and rollback live in `database/postgres/`. The original MySQL scripts are available as course project references. Configure a separate `SANDBOX_DATABASE_URL` to enable the Query Lab's rollback exercises.
-
-## ER diagram
-
-```mermaid
-erDiagram
-    GAMES ||--o{ TEAMS : supports
-    GAMES ||--o{ TOURNAMENTS : categorizes
-    COACHES o|--o{ TEAMS : coaches
-    PLAYERS ||--o{ TEAM_MEMBERS : joins
-    TEAMS ||--o{ TEAM_MEMBERS : fields
-    VENUES ||--o{ TOURNAMENTS : hosts
-    TOURNAMENTS ||--o{ TOURNAMENT_TEAMS : accepts
-    TEAMS ||--o{ TOURNAMENT_TEAMS : registers
-    TOURNAMENTS ||--o{ MATCHES : contains
-    VENUES o|--o{ MATCHES : hosts
-    MATCHES ||--o{ MATCH_TEAMS : schedules
-    TEAMS ||--o{ MATCH_TEAMS : participates
-    MATCHES ||--o{ MATCH_RESULTS : records
-    TEAMS ||--o{ MATCH_RESULTS : scores
-    TOURNAMENTS ||--o{ TOURNAMENT_SPONSORS : receives
-    SPONSORS ||--o{ TOURNAMENT_SPONSORS : funds
-    TOURNAMENTS ||--o{ PRIZES : awards
-    TEAMS o|--o{ PRIZES : may_receive
-    PLAYERS o|--o{ PRIZES : may_receive
-    USERS o|--o{ AUDIT_LOG : performs
-
-    GAMES {
-      bigint game_id PK
-      varchar name UK
-      varchar genre
-      varchar publisher
-    }
-    PLAYERS {
-      bigint player_id PK
-      varchar gamer_tag UK
-      varchar email UK
-      date date_of_birth
-      varchar country
-    }
-    COACHES {
-      bigint coach_id PK
-      varchar full_name
-      varchar email UK
-      varchar phone
-    }
-    TEAMS {
-      bigint team_id PK
-      bigint game_id FK
-      bigint coach_id FK
-      varchar name UK
-      varchar region
-      int points
-    }
-    TEAM_MEMBERS {
-      bigint team_member_id PK
-      bigint team_id FK
-      bigint player_id FK
-      date join_date
-      date leave_date
-      varchar role
-    }
-    VENUES {
-      bigint venue_id PK
-      varchar name UK
-      varchar city
-      varchar country
-      int capacity
-    }
-    TOURNAMENTS {
-      bigint tournament_id PK
-      bigint game_id FK
-      bigint venue_id FK
-      varchar name UK
-      date start_date
-      date end_date
-      decimal prize_pool
-      varchar status
-    }
-    TOURNAMENT_TEAMS {
-      bigint tournament_id PK,FK
-      bigint team_id PK,FK
-      datetime registered_at
-      smallint seed_number
-    }
-    MATCHES {
-      bigint match_id PK
-      bigint tournament_id FK
-      bigint venue_id FK
-      smallint round_number
-      smallint match_number
-      datetime scheduled_at
-      varchar status
-    }
-    MATCH_TEAMS {
-      bigint match_id PK,FK
-      bigint team_id PK,FK
-      tinyint slot_number
-    }
-    MATCH_RESULTS {
-      bigint match_id PK,FK
-      bigint team_id PK,FK
-      int score
-      boolean is_winner
-    }
-    SPONSORS {
-      bigint sponsor_id PK
-      varchar name UK
-      varchar contact_email
-      varchar website
-    }
-    TOURNAMENT_SPONSORS {
-      bigint tournament_id PK,FK
-      bigint sponsor_id PK,FK
-      decimal amount
-      date agreement_date
-    }
-    PRIZES {
-      bigint prize_id PK
-      bigint tournament_id FK
-      smallint placement
-      decimal amount
-      bigint team_id FK
-      bigint player_id FK
-    }
-    USERS {
-      bigint user_id PK
-      varchar username UK
-      varchar email UK
-      varchar password_hash
-      varchar role
-    }
-    AUDIT_LOG {
-      bigint audit_id PK
-      bigint user_id FK
-      varchar entity_name
-      bigint entity_id
-      varchar action
-      datetime occurred_at
-      json old_values
-    }
-```
-
-A prize has exactly one recipient: either `team_id` or `player_id`. `Match_Teams` stores scheduled participants before a result exists; `Match_Results` stores each participant's score and winner flag. Membership rows keep roster history through `join_date` and nullable `leave_date`.
-
-## Relational schema and constraints
-
-All entity tables use unsigned auto-incrementing surrogate primary keys except junction tables, whose composite primary keys identify the relationship.
-
-| Table | Key attributes and purpose |
-|---|---|
-| `Games` | `game_id` PK; unique game name, genre, publisher. |
-| `Players` | `player_id` PK; unique gamer tag and email; profile fields. |
-| `Coaches` | `coach_id` PK; unique email and contact fields. |
-| `Teams` | `team_id` PK; FKs to `Games` and optional `Coaches`; team name, region, points. |
-| `Team_Members` | `team_member_id` PK; FKs to `Teams` and `Players`; join/leave dates and role. |
-| `Venues` | `venue_id` PK; unique name, location, positive capacity. |
-| `Tournaments` | `tournament_id` PK; FKs to game and venue; dates, nonnegative prize pool, status. |
-| `Tournament_Teams` | Composite PK (`tournament_id`, `team_id`); registration timestamp and optional seed. |
-| `Matches` | `match_id` PK; tournament and optional venue FKs; unique tournament/round/match slot. |
-| `Match_Teams` | Composite PK (`match_id`, `team_id`); scheduled participant and slot 1 or 2. |
-| `Match_Results` | Composite PK (`match_id`, `team_id`); nonnegative score and winner flag. |
-| `Sponsors` | `sponsor_id` PK; unique name and contact information. |
-| `Tournament_Sponsors` | Composite PK (`tournament_id`, `sponsor_id`); sponsorship amount and agreement date. |
-| `Prizes` | `prize_id` PK; tournament, placement, amount, and exactly one team/player recipient; placement unique per tournament. |
-| `Users` | `user_id` PK; unique username/email, bcrypt hash, and role limited to `admin` or `viewer`. |
-| `Audit_Log` | `audit_id` PK; optional user FK, entity/action metadata, timestamp, and old row as JSON. |
-
-Foreign keys use `ON UPDATE CASCADE`. Parent records with meaningful history are generally protected using `ON DELETE RESTRICT`; dependent junction/child rows can cascade when a parent delete is allowed. Optional coach/venue/audit-user references use `SET NULL`. Checks enforce dates, positive capacities/placements, nonnegative monetary values and scores, valid match slots, and the single prize recipient rule. Unique keys prevent duplicate names/emails, tournament slots, registrations, and placements.
-
-### Relationships and junction tables
-
-- **1:N:** Game→Teams, Game→Tournaments, Coach→Teams, Venue→Tournaments, Tournament→Matches, Tournament→Prizes. These use a foreign key on the many side.
-- **M:N Players↔Teams over time:** `Team_Members` carries membership dates and role.
-- **M:N Teams↔Tournaments:** `Tournament_Teams` carries registration time and seeding.
-- **M:N Teams↔Matches:** `Match_Teams` records scheduled participants; `Match_Results` holds the score facts for the same match/team pair.
-- **M:N Sponsors↔Tournaments:** `Tournament_Sponsors` carries the agreement amount and date.
-- Each prize is awarded to a tournament placement and exactly one team or player. `Prizes` uses nullable recipient FKs plus a check constraint to enforce that rule.
-
-### Normalization (1NF to 3NF)
-
-- **1NF:** Attributes store single values. Teams in a tournament and teams in a match are rows in junction tables rather than comma-separated lists. Scores are separate per-team result rows.
-- **2NF:** Relationship-specific values depend on the full composite key. For example, a sponsorship amount depends on the tournament/sponsor pair, a seed depends on the tournament/team pair, and a match score depends on the match/team pair.
-- **3NF:** Non-key fields describe their table's key and are not copied through transitive dependencies. Game descriptions live in `Games`, venue details in `Venues`, sponsor details in `Sponsors`, and user roles/password hashes in `Users`; other records reference these by key.
-
-## Database features and where they are used
-
-| DBMS concept | Project implementation |
-|---|---|
-| Keys and referential integrity | PK, FK, composite PKs, `ON DELETE`/`ON UPDATE` rules in `schema.sql`. |
-| Domain integrity | `NOT NULL`, `UNIQUE`, `ENUM`, and named `CHECK` constraints in `schema.sql`. |
-| Indexing | Foreign-key lookup indexes and workload indexes such as `(game_id, points)` for leaderboard ordering and `(scheduled_at, status)` for match scheduling. |
-| Views | `v_team_leaderboard`, `v_player_stats`, `v_tournament_standings` in `views.sql`. |
-| Stored procedures | `sp_register_team`, `sp_schedule_match`, `sp_record_result` in `procedures.sql`. |
-| Triggers | Winner points, active-team membership guard, and delete audit records in `triggers.sql`. |
-| Transactions and rollback | `POST /api/matches/:matchId/result` wraps result insertion and optional prize rows in a transaction; trigger point changes roll back with it. |
-| Joins and aggregates | Team/game/coach, match/result, roster, sponsor, and tournament examples in `queries.sql`. |
-| Subqueries and HAVING | Comparison to per-game average, correlated latest match, and aggregate filters in `queries.sql`. |
-| Window functions | `RANK`, `DENSE_RANK`, and `ROW_NUMBER` examples and standings view. |
-| EXPLAIN | Forced-index versus ignored-index plan comparisons for team ranking and match schedule queries at the end of `queries.sql`. |
-| Parameterized SQL | API values are bound through `mysql2`; resource/table identifiers come from fixed allowlists. |
-| Authentication and roles | JWT middleware protects API routes; admin writes are checked in the API, with bcrypt password hashes in `Users`. |
-
-`Match_Teams` was added to represent participants when a fixture is scheduled but has no score yet. It is kept separate from `Match_Results` so scheduling does not require fake or nullable score rows.
-
-## Custom Query Studio Architecture & Security
-
-The **Custom Query Studio** (`/queries`) provides a free-form SQL console, execution plan analyzer, and live safe DML sandbox alongside preset queries. Because running arbitrary user SQL is inherently dangerous, the system employs defense-in-depth across six distinct layers:
-
-```
-[ User Request ]
-       │
-       ▼
-1. Authentication & Role Gate     (JWT token verification + admin-only check)
-       │
-       ▼
-2. Rate Limiting                  (30 requests/minute per admin user via express-rate-limit)
-       │
-       ▼
-3. Multi-layer SQL Validator       (Comment/literal stripping, command allowlist, blocklist)
-       │
-       ▼
-4. Dedicated Read-Only DB User    (esports_readonly with GRANT SELECT only; no DDL/DML/FILE)
-       │
-       ▼
-5. Transaction Safety & Isolation (START TRANSACTION, execute, always ROLLBACK)
-       │
-       ▼
-6. Output Caps & Execution Guard  (Max 500 rows capped server-side + 5000ms execution timeout)
-```
-
-### The Six Layers of Protection
-
-| Protection Layer | Implementation | Why It Exists |
-|---|---|---|
-| **1. Dedicated Read-Only DB User** | Dedicated MySQL user `esports_readonly` with `GRANT SELECT` only on `esports_management.*`. Zero privileges on `mysql`, no `FILE`, `DROP`, `ALTER`, `INSERT`, `UPDATE`, or `DELETE`. | **Database-level defense**: Even if the entire application code or validator is completely bypassed, MySQL will reject write or schema modification operations. |
-| **2. Multi-Layer SQL Validator** | AST-like lexical scanner in `backend/src/utils/sqlValidator.js`. Strips string literals and comments (unpacking MySQL `/*! ... */` executable comments), enforces single-statement execution (no chained semicolons), enforces an allowlist (`SELECT`, `WITH`, `EXPLAIN`, `SHOW`, `DESCRIBE`), and bans dangerous keywords (`INTO OUTFILE`, `LOAD_FILE`, `SLEEP`, `BENCHMARK`, etc.). | **Application-level defense**: Blocks stacked query attacks, time-based blind SQL injection (DoS via `SLEEP`), CPU exhaustion attacks, and file read/write vectors before reaching the database. |
-| **3. Transaction & Rollback Guarantee** | Every query is executed inside an explicit `START TRANSACTION` block followed by an unconditional `ROLLBACK`. | **Immutability guarantee**: Ensures read isolation and guarantees zero persistent state mutation. |
-| **4. Rate Limiting** | Endpoint-specific rate limiter (`30 req/min` keyed by user ID). | **DoS & Brute Force Prevention**: Protects MySQL connection pools from query flooding. |
-| **5. Row Capping & Query Timeout** | Results are capped server-side to 500 rows with a client truncation indicator; `MAX_EXECUTION_TIME = 5000` is applied where supported. | **Memory & Resource Protection**: Prevents browser crashes and node memory exhaustion from unbounded `SELECT *` cartesian products. |
-| **6. Audit Logging (`Query_Log`)** | Every execution attempt (success, error, or blocked) is recorded in `Query_Log` with user ID, execution duration (ms), status, and query text. | **Accountability & Forensics**: Provides complete auditability for system administrators and examiners. |
-
-### Sandbox Mode (Viva Demonstration Feature)
-
-For viva demonstrations of transactions, triggers, and DML side effects without risking database corruption:
-- Allows admins to run `INSERT`, `UPDATE`, and `DELETE` on a separate write-capable connection pool.
-- Automatically captures pre- and post-mutation trigger side effects (such as rows written to `Audit_Log` by delete triggers).
-- **Always issues `ROLLBACK`**: Live database records are immediately reverted to their original state.
-- Strictly blocks DDL (`DROP`, `ALTER`, `TRUNCATE`, `CREATE`), file operations, and stacked statements.
-
-### Running Security & Hardening Tests
-
-To verify that all 27+ malicious input vectors (stacked queries, keyword obfuscation inside comments, time-based blind injection, filesys exfiltration) are blocked:
+## Local Setup
 
 ```bash
-cd backend
-node tests/security-validator.test.js
+# 1. Install dependencies
+npm install && npm --prefix backend install && npm --prefix frontend install
+
+# 2. Configure environment (copy templates and fill real values)
+cp backend/.env.example backend/.env
+cp frontend/.env.example frontend/.env
+
+# 3. Validate env, apply migrations, and seed initial data
+npm --prefix backend run env:check
+npm --prefix backend run db:migrate
+npm --prefix backend run db:seed
+
+# 4. Run API (port 3000) and Vite dev server (port 5173) in separate terminals
+npm --prefix backend run dev
+npm --prefix frontend run dev
 ```
 
-## API and frontend notes
+### Verification Commands
 
-- CRUD resources are listed in [`backend/README.md`](backend/README.md), including composite-key URL format.
-- Admin-only competition operations call the stored procedures for team registration and match scheduling. Result recording uses a transaction and can include prize rows.
-- The Run Query page executes a curated list of read-only SQL statements; it does not accept arbitrary SQL text.
-- Frontend install and page behavior are in [`frontend/README.md`](frontend/README.md).
-- SQL artifacts are in `/database`; runtime backend SQL is also hand-written and parameterized in the route files.
+```bash
+npm --prefix frontend run lint && npm --prefix frontend run typecheck
+npm --prefix frontend run test
+npm --prefix frontend run build
+npm --prefix frontend run vql
+```
 
-## Viva cheat sheet
+## Screenshots
 
-The standalone [VIVA_CHEAT_SHEET.md](VIVA_CHEAT_SHEET.md) contains short answers on normalization, junction tables, joins, views, procedures, triggers, transactions, indexes/EXPLAIN, SQL injection prevention, and role enforcement.
+| Public Program (`/`) | Admin Control Plane (`/admin`) |
+| --- | --- |
+| `![Public Program](docs/screenshots/home.png)` | `![Admin Control Plane](docs/screenshots/admin.png)` |
 
-For a concise walkthrough, explain the normalized schema first, show a join and a window-function ranking query, then demonstrate registration or scheduling validation, the result points trigger, and rollback when prize insertion fails.
+| Roster Transfers (`/rosters`) | Mobile View (`390px`) |
+| --- | --- |
+| `![Roster Transfers](docs/screenshots/rosters.png)` | `![Mobile View](docs/screenshots/mobile.png)` |
