@@ -10,6 +10,7 @@ import { closeQueryPools } from './config/readonlyDb.js';
 import adminRoutes from './routes/admin.routes.js';
 import { runAutomations } from './routes/automation-runner.js';
 import siteRoutes from './routes/site.routes.js';
+import rostersRoutes from './routes/rosters.routes.js';
 import authRoutes from './routes/auth.routes.js';
 import crudRoutes from './routes/crud.routes.js';
 import userRoutes from './routes/users.routes.js';
@@ -55,6 +56,7 @@ app.get(['/api/v1/healthz', '/api/v1/readyz'], async (_req, res) => {
   }
 });
 app.use('/api/v1/admin', adminRoutes);
+app.use('/api/v1/rosters', rostersRoutes);
 app.use('/api/v1', siteRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
@@ -67,8 +69,8 @@ const index = join(frontend, 'index.html');
 if (production && existsSync(index)) {
   const pages = new Set([
     '/', '/login', '/teams', '/players', '/tournaments', '/matches', '/sponsors',
-    '/leaderboard', '/queries', '/admin', '/admin/tournaments', '/admin/matches',
-    '/admin/teams', '/admin/sponsors', '/admin/content', '/admin/collections', '/admin/users', '/admin/automations', '/admin/system', '/refund', '/account', '/dashboard', '/signup', '/privacy', '/terms', '/cookies', '/logout',
+    '/leaderboard', '/queries', '/rosters', '/admin', '/admin/tournaments', '/admin/matches',
+    '/admin/teams', '/admin/sponsors', '/admin/content', '/admin/collections', '/admin/users', '/admin/automations', '/admin/rosters', '/admin/system', '/refund', '/account', '/dashboard', '/signup', '/privacy', '/terms', '/cookies', '/logout',
   ]);
   app.use((req, res, next) => {
     if (req.path === '/api' || req.path.startsWith('/api/')) return notFound(req, res, next);

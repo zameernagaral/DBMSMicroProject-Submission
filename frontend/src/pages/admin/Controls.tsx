@@ -64,7 +64,15 @@ const booleanFields = ["published", "visible", "enabled"];
 const numericFields =
   /^(?:.*_id|position|capacity|points|placement|amount|prize_pool|round_number|match_number|slot_number|seed_number|interval_minutes)$/;
 const options: Record<string, string[]> = {
-  trigger: ["manual", "cron", "content.saved", "privacy.fulfilled"],
+  trigger: [
+    "manual",
+    "cron",
+    "content.saved",
+    "privacy.fulfilled",
+    "roster.requested",
+    "roster.resolved",
+    "roster.lock_changed",
+  ],
   action: ["record", "webhook", "email"],
 };
 const defaults: Record<string, Cell> = {

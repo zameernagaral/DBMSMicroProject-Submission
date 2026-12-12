@@ -33,7 +33,7 @@ for (const route of config.routes.filter((entry) => entry.ready)) {
     const adminRoute = route.path.startsWith("/admin");
     if (
       adminRoute ||
-      ["/dashboard", "/account", "/logout"].includes(route.path)
+      ["/dashboard", "/account", "/logout", "/rosters"].includes(route.path)
     )
       await login(page, adminRoute);
     const response = await page.goto(route.path);
@@ -44,6 +44,10 @@ for (const route of config.routes.filter((entry) => entry.ready)) {
     await expect(page.locator("h1")).toBeVisible();
     if (adminRoute)
       await expect(page.getByText("Loading…", { exact: true })).toHaveCount(0);
+    if (route.path === "/rosters")
+      await expect(
+        page.getByRole("heading", { name: "Request a roster transfer" }),
+      ).toBeVisible({ timeout: 15000 });
     await expect(page.locator("body")).not.toContainText(/lorem\s+ipsum/i);
 
     const loadedFonts = await page.evaluate(async (fonts) => {
@@ -69,9 +73,15 @@ for (const route of config.routes.filter((entry) => entry.ready)) {
 
     const button = page.locator('[data-vql="primary-button"]').first();
     if (
-      ["/dev/kit", "/", "/login", "/logout", "/signup", "/account"].includes(
-        route.path,
-      )
+      [
+        "/dev/kit",
+        "/",
+        "/login",
+        "/logout",
+        "/signup",
+        "/account",
+        "/rosters",
+      ].includes(route.path)
     ) {
       await expect(button).toBeVisible();
       await expect(button).toHaveCSS("background-color", "rgb(156, 60, 34)");

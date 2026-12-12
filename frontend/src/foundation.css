@@ -129,6 +129,7 @@
 .kit-hero p { color: var(--muted); margin: 20px 0 12px; max-width: 38ch; }
 .kit-hero a { display: inline-flex; align-items: center; min-height: var(--control-height); }
 .bracket-sheet, .signature-card, .cookie-banner {
+  min-width: 0;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius);
