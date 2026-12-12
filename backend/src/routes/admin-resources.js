@@ -126,7 +126,15 @@ const schemas = {
   }),
   automations: z.strictObject({
     name: title,
-    trigger: z.enum(["manual", "cron", "content.saved", "privacy.fulfilled"]),
+    trigger: z.enum([
+      "manual",
+      "cron",
+      "content.saved",
+      "privacy.fulfilled",
+      "roster.requested",
+      "roster.resolved",
+      "roster.lock_changed",
+    ]),
     condition: z.string().max(100),
     action: z.enum(["record", "webhook", "email"]),
     enabled: z.boolean(),

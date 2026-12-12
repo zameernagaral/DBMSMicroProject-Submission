@@ -35,6 +35,7 @@ const Tournaments = lazy(() => import("./pages/Tournaments"));
 const Matches = lazy(() => import("./pages/Matches"));
 const Leaderboard = lazy(() => import("./pages/Leaderboard"));
 const QueryLab = lazy(() => import("./pages/QueryLab"));
+const Rosters = lazy(() => import("./pages/Rosters"));
 const Sponsors = lazy(() => import("./pages/Sponsors"));
 const DevKit = import.meta.env.DEV
   ? lazy(() => import("./pages/DevKit"))
@@ -219,6 +220,14 @@ export default function App() {
               element={
                 <Protected headings={site.headings}>
                   <QueryLab />
+                </Protected>
+              }
+            />
+            <Route
+              path="/rosters"
+              element={
+                <Protected headings={site.headings}>
+                  <Rosters />
                 </Protected>
               }
             />

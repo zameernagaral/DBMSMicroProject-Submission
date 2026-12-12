@@ -1,10 +1,18 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link, Navigate, Route, Routes } from "react-router-dom";
 import { AppShell } from "../../components/AppShell";
 import {
   SignatureButton,
+  SignatureCard,
+  SignatureEmptyState,
   SignatureInput,
 } from "../../components/signature/components";
+import {
+  getRosterOverview,
+  reviewTransferRequest,
+  setRosterLock,
+  type RosterOverview,
+} from "../../lib/rosters";
 import { paletteOverrides } from "../../lib/palette";
 import type { Site } from "../Program";
 import {
@@ -21,6 +29,7 @@ const nav = [
   ["Overview", "/admin"],
   ["Content & Theme", "/admin/content"],
   ["Collections", "/admin/collections"],
+  ["Rosters", "/admin/rosters"],
   ["Users & Privacy", "/admin/users"],
   ["Automations", "/admin/automations"],
   ["System", "/admin/system"],
@@ -518,6 +527,243 @@ function System() {
   );
 }
 
+function RostersAdmin() {
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [data, setData] = useState<RosterOverview>();
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const [lockReasons, setLockReasons] = useState<Record<number, string>>({});
+  const [reviewNotes, setReviewNotes] = useState<Record<number, string>>({});
+  const [busyKey, setBusyKey] = useState("");
+
+  const load = useCallback(async (filter = statusFilter) => {
+    try {
+      const overview = await getRosterOverview({ status: filter });
+      setData(overview);
+      setError("");
+      setLockReasons(
+        Object.fromEntries(
+          overview.tournaments.map((t) => [
+            Number(t.tournament_id),
+            t.lock_reason ?? "",
+          ]),
+        ),
+      );
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  }, [statusFilter]);
+
+  useEffect(() => {
+    void load(statusFilter);
+  }, [load, statusFilter]);
+
+  async function toggleLock(tournamentId: number, locked: boolean) {
+    setBusyKey(`lock-${tournamentId}`);
+    setMessage("");
+    setError("");
+    const reason = lockReasons[tournamentId] ?? "";
+    try {
+      await setRosterLock(tournamentId, { locked, lockReason: reason });
+      setMessage(locked ? "Tournament roster locked." : "Tournament roster unlocked.");
+      await load(statusFilter);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusyKey("");
+    }
+  }
+
+  async function review(
+    requestId: number,
+    decision: "approved" | "rejected",
+  ) {
+    setBusyKey(`review-${requestId}`);
+    setMessage("");
+    setError("");
+    const reviewNote = reviewNotes[requestId] ?? "";
+    try {
+      await reviewTransferRequest(requestId, { decision, reviewNote });
+      setMessage(`Transfer request ${decision}.`);
+      await load(statusFilter);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusyKey("");
+    }
+  }
+
+  if (!data) return state(error);
+
+  return (
+    <>
+      {error && <p role="alert">{error}</p>}
+      {message && <p role="status">{message}</p>}
+
+      <SignatureCard heading="Tournament roster locks">
+        {data.tournaments.length > 0 ? (
+          <div className="admin-table" tabIndex={0} role="region" aria-label="Tournament locks">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Tournament</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Window</th>
+                  <th scope="col">Lock reason</th>
+                  <th scope="col">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.tournaments.map((t) => {
+                  const id = Number(t.tournament_id);
+                  return (
+                    <tr key={id}>
+                      <td>{t.name}</td>
+                      <td>{t.status}</td>
+                      <td>{t.locked ? "Locked" : "Open"}</td>
+                      <td>
+                        <input
+                          className="field"
+                          aria-label={`Lock reason for ${t.name}`}
+                          value={lockReasons[id] ?? ""}
+                          maxLength={240}
+                          onChange={(e) =>
+                            setLockReasons((prev) => ({
+                              ...prev,
+                              [id]: e.target.value,
+                            }))
+                          }
+                          placeholder="Optional lock note"
+                        />
+                      </td>
+                      <td>
+                        <SignatureButton
+                          variant="secondary"
+                          disabled={busyKey === `lock-${id}`}
+                          onClick={() => void toggleLock(id, !t.locked)}
+                        >
+                          {t.locked ? "Unlock roster" : "Lock roster"}
+                        </SignatureButton>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <SignatureEmptyState title="No tournaments found">
+            Add a tournament in Collections to manage roster locks.
+          </SignatureEmptyState>
+        )}
+      </SignatureCard>
+
+      <SignatureCard heading="Transfer request queue">
+        <div className="admin-bar">
+          <label htmlFor="admin-roster-filter">Status filter</label>
+          <select
+            id="admin-roster-filter"
+            className="field"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            style={{ width: "auto", minWidth: "160px" }}
+          >
+            <option value="all">All</option>
+            <option value="pending">Pending</option>
+            <option value="approved">Approved</option>
+            <option value="rejected">Rejected</option>
+            <option value="cancelled">Cancelled</option>
+          </select>
+        </div>
+
+        {data.requests.length > 0 ? (
+          <div className="admin-table" tabIndex={0} role="region" aria-label="Transfer requests">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Requester</th>
+                  <th scope="col">Tournament</th>
+                  <th scope="col">Team</th>
+                  <th scope="col">Player</th>
+                  <th scope="col">Move</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Review note</th>
+                  <th scope="col">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.requests.map((req) => {
+                  const id = Number(req.request_id);
+                  return (
+                    <tr key={id}>
+                      <td>{req.requester_username}</td>
+                      <td>{req.tournament_name}</td>
+                      <td>{req.team_name}</td>
+                      <td>{req.gamer_tag}</td>
+                      <td>
+                        {req.action === "add"
+                          ? `Add (${req.proposed_role})`
+                          : "Remove"}
+                      </td>
+                      <td>{req.status}</td>
+                      <td>
+                        {req.status === "pending" ? (
+                          <input
+                            className="field"
+                            aria-label={`Review note for request ${id}`}
+                            value={reviewNotes[id] ?? ""}
+                            maxLength={280}
+                            onChange={(e) =>
+                              setReviewNotes((prev) => ({
+                                ...prev,
+                                [id]: e.target.value,
+                              }))
+                            }
+                            placeholder="Optional decision note"
+                          />
+                        ) : (
+                          req.review_note || "—"
+                        )}
+                      </td>
+                      <td>
+                        {req.status === "pending" ? (
+                          <div className="admin-bar">
+                            <SignatureButton
+                              variant="secondary"
+                              disabled={busyKey === `review-${id}`}
+                              onClick={() => void review(id, "approved")}
+                            >
+                              Approve
+                            </SignatureButton>
+                            <SignatureButton
+                              variant="secondary"
+                              disabled={busyKey === `review-${id}`}
+                              onClick={() => void review(id, "rejected")}
+                            >
+                              Reject
+                            </SignatureButton>
+                          </div>
+                        ) : (
+                          <span>—</span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <SignatureEmptyState title="No transfer requests in this view">
+            Transfer requests submitted by users will appear here for approval
+            or rejection.
+          </SignatureEmptyState>
+        )}
+      </SignatureCard>
+    </>
+  );
+}
+
 function Workspace({
   title,
   children,
@@ -571,6 +817,14 @@ export default function ControlPlane({
           element={
             <Workspace title="Collections">
               <Collections />
+            </Workspace>
+          }
+        />
+        <Route
+          path="/admin/rosters"
+          element={
+            <Workspace title="Roster & Transfers">
+              <RostersAdmin />
             </Workspace>
           }
         />

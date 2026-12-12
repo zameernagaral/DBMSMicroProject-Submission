@@ -19,7 +19,7 @@ try {
   await client.query('BEGIN');
   await client.query('SELECT pg_advisory_xact_lock(63122525)');
   await client.query('CREATE TABLE IF NOT EXISTS arena_migrations (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())');
-  const migrations = ['001_arena', '002_site', '003_headings', '004_control_plane', '005_control_plane_integrity', '006_site_revision'];
+  const migrations = ['001_arena', '002_site', '003_headings', '004_control_plane', '005_control_plane_integrity', '006_site_revision', '007_roster_transfers'];
   for (const migration of action === 'up' ? migrations : migrations.reverse()) {
     const sql = await readFile(new URL('../../database/postgres/' + migration + '.' + action + '.sql', import.meta.url), 'utf8');
     const result = await client.query('SELECT 1 FROM arena_migrations WHERE name = $1', [migration]);

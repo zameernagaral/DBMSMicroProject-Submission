@@ -82,6 +82,14 @@
     {
       "path": "/admin/system",
       "ready": true
+    },
+    {
+      "path": "/rosters",
+      "ready": true
+    },
+    {
+      "path": "/admin/rosters",
+      "ready": true
     }
   ],
   "VQL_CMD": "npm --prefix frontend run vql"
