@@ -1,0 +1,32 @@
+{
+  "DEV_URL": "http://localhost:5173",
+  "DEV_CMD": "npm --prefix frontend run dev",
+  "viewports": {
+    "desktop": {
+      "width": 1440,
+      "height": 900
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844
+    }
+  },
+  "fonts": [
+    "Instrument Serif",
+    "Inter",
+    "IBM Plex Mono"
+  ],
+  "a11y": true,
+  "routes": [
+    {
+      "path": "/dev/kit",
+      "devOnly": true,
+      "ready": true
+    },
+    {
+      "path": "/",
+      "ready": false
+    }
+  ],
+  "VQL_CMD": "npm --prefix frontend run vql"
+}

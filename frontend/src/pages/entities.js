@@ -1,0 +1,193 @@
+const date = (key, label) => ({ key, label, format: "date" });
+const num = (key, label, extra = {}) => ({
+  key,
+  label,
+  type: "number",
+  ...extra,
+});
+const text = (key, label, extra = {}) => ({ key, label, ...extra });
+
+export const entityPages = {
+  teams: {
+    resource: "teams",
+    title: "Teams",
+    singular: "team",
+    filterKey: "region",
+    filterLabel: "regions",
+    key: (row) => row.team_id,
+    rowName: (row) => row.name,
+    cardType: "team",
+    defaultSort: "points_desc",
+    sortOptions: [
+      { value: "points_desc", label: "Points · high to low" },
+      { value: "name_asc", label: "Name · A to Z" },
+    ],
+    columns: [
+      text("name", "Team"),
+      text("game_id", "Game"),
+      text("region", "Region"),
+      num("points", "Points"),
+    ],
+    fields: [
+      text("name", "Team name"),
+      num("game_id", "Game", { ref: "games" }),
+      num("coach_id", "Coach", { optional: true, ref: "coaches" }),
+      text("region", "Region"),
+    ],
+  },
+  players: {
+    resource: "players",
+    title: "Players",
+    singular: "player",
+    filterKey: "country",
+    filterLabel: "countries",
+    key: (row) => row.player_id,
+    rowName: (row) => row.gamer_tag,
+    cardType: "player",
+    defaultSort: "gamer_tag_asc",
+    sortOptions: [
+      { value: "gamer_tag_asc", label: "Gamer tag · A to Z" },
+      { value: "country_asc", label: "Country · A to Z" },
+    ],
+    columns: [
+      text("gamer_tag", "Gamer tag"),
+      text("email", "Email"),
+      date("date_of_birth", "Date of birth"),
+      text("country", "Country"),
+    ],
+    fields: [
+      text("gamer_tag", "Gamer tag"),
+      text("email", "Email", { type: "email" }),
+      text("date_of_birth", "Date of birth", { type: "date" }),
+      text("country", "Country"),
+    ],
+  },
+  tournaments: {
+    resource: "tournaments",
+    title: "Tournaments",
+    singular: "tournament",
+    filterKey: "status",
+    filterLabel: "statuses",
+    key: (row) => row.tournament_id,
+    rowName: (row) => row.name,
+    cardType: "record",
+    defaultSort: "start_date_asc",
+    sortOptions: [
+      { value: "start_date_asc", label: "Start date · soonest" },
+      { value: "prize_pool_desc", label: "Prize pool · high to low" },
+    ],
+    columns: [
+      text("name", "Tournament"),
+      text("game_id", "Game"),
+      date("start_date", "Dates"),
+      text("status", "Status"),
+      { key: "prize_pool", label: "Prize pool", format: "money" },
+    ],
+    fields: [
+      text("name", "Tournament name"),
+      num("game_id", "Game", { ref: "games" }),
+      num("venue_id", "Venue", { ref: "venues" }),
+      text("start_date", "Start date", { type: "date" }),
+      text("end_date", "End date", { type: "date" }),
+      num("prize_pool", "Prize pool", { defaultValue: 0 }),
+      text("status", "Status", {
+        options: [
+          "planned",
+          "registration",
+          "ongoing",
+          "completed",
+          "cancelled",
+        ].map((value) => ({
+          value,
+          label: value[0].toUpperCase() + value.slice(1),
+        })),
+      }),
+    ],
+  },
+  matches: {
+    resource: "matches",
+    title: "Matches",
+    singular: "match",
+    filterKey: "status",
+    filterLabel: "statuses",
+    key: (row) => row.match_id,
+    rowName: (row) => `Match #${row.match_id}`,
+    cardType: "record",
+    defaultSort: "scheduled_at_asc",
+    sortOptions: [
+      { value: "scheduled_at_asc", label: "Schedule · earliest" },
+      { value: "round_number_asc", label: "Round · low to high" },
+    ],
+    columns: [
+      text("match_id", "Match"),
+      text("tournament_id", "Tournament"),
+      text("round_number", "Round"),
+      text("match_number", "Match number"),
+      text("scheduled_at", "Scheduled"),
+      text("status", "Status"),
+    ],
+    fields: [
+      num("tournament_id", "Tournament", { ref: "tournaments" }),
+      num("venue_id", "Venue", { optional: true, ref: "venues" }),
+      num("round_number", "Round"),
+      num("match_number", "Match number"),
+      text("scheduled_at", "Scheduled at", { type: "datetime-local" }),
+      text("status", "Status", {
+        options: ["scheduled", "live", "completed", "cancelled"].map(
+          (value) => ({
+            value,
+            label: value[0].toUpperCase() + value.slice(1),
+          }),
+        ),
+      }),
+    ],
+  },
+  tournament_sponsors: {
+    resource: "tournament_sponsors",
+    title: "Sponsorship agreements",
+    singular: "agreement",
+    key: (row) => `${row.tournament_id},${row.sponsor_id}`,
+    rowName: (row) =>
+      `Sponsor ${row.sponsor_id} at tournament ${row.tournament_id}`,
+    cardType: "record",
+    defaultSort: "amount_desc",
+    sortOptions: [
+      { value: "amount_desc", label: "Amount · high to low" },
+      { value: "agreement_date_desc", label: "Agreement · newest" },
+    ],
+    columns: [
+      text("tournament_id", "Tournament"),
+      text("sponsor_id", "Sponsor"),
+      { key: "amount", label: "Amount", format: "money" },
+      date("agreement_date", "Agreement date"),
+    ],
+    fields: [
+      num("tournament_id", "Tournament", { ref: "tournaments" }),
+      num("sponsor_id", "Sponsor", { ref: "sponsors" }),
+      num("amount", "Amount"),
+      text("agreement_date", "Agreement date", { type: "date" }),
+    ],
+  },
+  sponsors: {
+    resource: "sponsors",
+    title: "Sponsors",
+    singular: "sponsor",
+    filterKey: "contact_email",
+    filterLabel: "contacts",
+    key: (row) => row.sponsor_id,
+    rowName: (row) => row.name,
+    cardType: "record",
+    defaultSort: "name_asc",
+    sortOptions: [{ value: "name_asc", label: "Name · A to Z" }],
+    columns: [
+      text("name", "Sponsor"),
+      text("contact_email", "Contact"),
+      text("website", "Website"),
+    ],
+    fields: [
+      text("name", "Sponsor name"),
+      text("contact_email", "Contact email", { type: "email" }),
+      text("website", "Website", { optional: true }),
+    ],
+  },
+};
