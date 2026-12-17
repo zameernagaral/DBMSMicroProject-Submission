@@ -106,7 +106,7 @@ if (production && existsSync(index)) {
   const pages = new Set([
     '/', '/login', '/teams', '/players', '/tournaments', '/matches', '/sponsors',
     '/leaderboard', '/queries', '/rosters', '/admin', '/admin/tournaments', '/admin/matches',
-    '/admin/teams', '/admin/sponsors', '/admin/content', '/admin/collections', '/admin/users', '/admin/automations', '/admin/rosters', '/admin/system', '/refund', '/account', '/dashboard', '/signup', '/privacy', '/terms', '/cookies', '/logout',
+    '/admin/teams', '/admin/sponsors', '/admin/content', '/admin/collections', '/admin/users', '/admin/automations', '/admin/rosters', '/admin/sql', '/admin/system', '/refund', '/account', '/dashboard', '/signup', '/privacy', '/terms', '/cookies', '/logout',
   ]);
   app.use((req, res, next) => {
     if (req.path === '/api' || req.path.startsWith('/api/')) return notFound(req, res, next);

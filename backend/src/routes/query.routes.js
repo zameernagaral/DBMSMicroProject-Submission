@@ -60,7 +60,7 @@ async function logQuery(
  * Throws on error (caller handles + logs).
  */
 async function runReadOnly(sql, cap = false) {
-  const conn = await readonlyPool.connect();
+  const conn = readonlyPool ? await readonlyPool.connect() : await pool.connect();
   try {
     await conn.query("BEGIN READ ONLY");
     await conn.query("SET LOCAL statement_timeout = '5s'");
@@ -83,7 +83,6 @@ async function runReadOnly(sql, cap = false) {
 // POST /api/query/execute
 // ---------------------------------------------------------------------------
 router.post("/execute", authenticate, requireAdmin, async (req, res) => {
-  if (!readonlyPool) return res.status(503).json({ error: "Read-only SQL access is not configured." });
   const rawSql = req.body?.sql;
 
   // Validate
@@ -175,7 +174,6 @@ router.post("/sandbox", authenticate, requireAdmin, async (req, res) => {
 // POST /api/query/explain
 // ---------------------------------------------------------------------------
 router.post("/explain", authenticate, requireAdmin, async (req, res) => {
-  if (!readonlyPool) return res.status(503).json({ error: "Read-only SQL access is not configured." });
   const validation = validateSql(req.body?.sql);
   if (!validation.ok) return res.status(400).json({ error: validation.reason });
   if (!/^(SELECT|WITH)\b/i.test(validation.sql.trimStart())) {
@@ -190,9 +188,8 @@ router.post("/explain", authenticate, requireAdmin, async (req, res) => {
 });
 
 router.get("/schema", authenticate, requireAdmin, async (_req, res) => {
-  if (!readonlyPool) return res.status(503).json({ error: "Read-only SQL access is not configured." });
   try {
-    const { rows } = await readonlyPool.query(`
+    const { rows } = await runReadOnly(`
       SELECT c.table_name, c.column_name, c.data_type, c.is_nullable, c.column_default, c.is_identity,
              coalesce(indexes.is_pk, false) AS is_pk, coalesce(indexes.is_unique, false) AS is_unique,
              coalesce(indexes.is_indexed, false) AS is_indexed, fk.table_name AS fk_table, fk.column_name AS fk_column

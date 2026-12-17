@@ -127,7 +127,7 @@ function SaveModal({ onSave, onCancel, saving, error }) {
   );
 }
 
-export default function QueryLab() {
+export default function QueryLab({ initialTab = 'presets' } = {}) {
   const { user } = useAuth();
   const isAdmin = user?.role === 'admin';
 
@@ -150,8 +150,8 @@ export default function QueryLab() {
 
   // ── Navigation & Views ──
   const [leftTab, setLeftTab] = useState('approved'); // 'approved' | 'concepts'
-  const [mainTab, setMainTab] = useState('presets'); // 'presets' | 'editor'
-  const [rightTab, setRightTab] = useState('saved'); // 'schema' | 'history' | 'saved'
+  const [mainTab, setMainTab] = useState(initialTab === 'editor' && isAdmin ? 'editor' : 'presets'); // 'presets' | 'editor'
+  const [rightTab, setRightTab] = useState(initialTab === 'editor' && isAdmin ? 'schema' : 'saved'); // 'schema' | 'history' | 'saved'
 
   // ── Editor state ──
   const [sql, setSql] = useState('SELECT * FROM Games LIMIT 20;');

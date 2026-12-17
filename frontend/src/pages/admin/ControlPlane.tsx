@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link, Navigate, Route, Routes } from "react-router-dom";
 import { AppShell } from "../../components/AppShell";
 import {
@@ -26,11 +26,14 @@ import {
 } from "./Controls";
 import "./admin.css";
 
+const QueryLab = lazy(() => import("../QueryLab"));
+
 const nav = [
   ["Overview", "/admin"],
   ["Content & Theme", "/admin/content"],
   ["Collections", "/admin/collections"],
   ["Rosters", "/admin/rosters"],
+  ["SQL Editor", "/admin/sql"],
   ["Users & Privacy", "/admin/users"],
   ["Automations", "/admin/automations"],
   ["System", "/admin/system"],
@@ -845,6 +848,16 @@ export default function ControlPlane({
           element={
             <Workspace title="Roster & Transfers">
               <RostersAdmin />
+            </Workspace>
+          }
+        />
+        <Route
+          path="/admin/sql"
+          element={
+            <Workspace title="SQL Editor">
+              <Suspense fallback={<p role="status">Loading…</p>}>
+                <QueryLab initialTab="editor" />
+              </Suspense>
             </Workspace>
           }
         />

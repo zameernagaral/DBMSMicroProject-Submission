@@ -47,6 +47,7 @@ async function execute(client, sql, values = []) {
 export default {
   execute: (sql, values) => execute(pool, sql, values),
   query: (sql, values) => pool.query(sql, values),
+  connect: () => pool.connect(),
   end: () => pool.end(),
   async getConnection() {
     const client = await pool.connect();
