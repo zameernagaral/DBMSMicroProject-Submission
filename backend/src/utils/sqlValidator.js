@@ -120,6 +120,7 @@ const BLOCKED_KEYWORDS = [
   'INTO OUTFILE',
   'INTO DUMPFILE',
   'SLEEP',
+  'PG_SLEEP',
   'BENCHMARK',
   'GET_LOCK',
   'RELEASE_LOCK',
@@ -196,8 +197,12 @@ const SANDBOX_BLOCKED_KEYWORDS = [
   'INTO OUTFILE',
   'INTO DUMPFILE',
   'SLEEP',
+  'PG_SLEEP',
   'BENCHMARK',
   'SHUTDOWN',
+  'COMMIT',
+  'ROLLBACK',
+  'SAVEPOINT',
 ];
 
 export function validateSandboxSql(raw) {

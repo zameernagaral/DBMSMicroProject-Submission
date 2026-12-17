@@ -138,23 +138,38 @@ router.post("/execute", authenticate, requireAdmin, async (req, res) => {
 
 // ---------------------------------------------------------------------------
 // POST /api/query/sandbox
-// Mutations run only on a separately configured database and always roll back.
+// Runs validated single DML inside an explicit transaction that ALWAYS rolls back.
 router.post("/sandbox", authenticate, requireAdmin, async (req, res) => {
-  if (!sandboxPool) return res.status(503).json({ error: "An isolated sandbox database is not configured." });
   const validation = validateSandboxSql(req.body?.sql);
   if (!validation.ok) return res.status(400).json({ error: validation.reason });
   let conn;
   const started = Date.now();
   try {
-    conn = await sandboxPool.connect();
+    conn = sandboxPool ? await sandboxPool.connect() : await pool.connect();
     await conn.query("BEGIN");
     await conn.query("SET LOCAL statement_timeout = '5s'");
+    await conn.query("SELECT set_config('app.current_user_id', $1, true)", [String(req.user.userId)]);
+    const beforeAudit = await conn.query("SELECT COALESCE(MAX(audit_id), 0) AS max_id FROM Audit_Log");
+    const lastAuditId = Number(beforeAudit.rows[0]?.max_id ?? 0);
     const { rowCount } = await conn.query({ text: validation.sql, queryMode: "extended" });
+    const afterAudit = await conn.query(
+      `SELECT action, entity_name, entity_id, old_values::text AS old_values
+       FROM Audit_Log
+       WHERE audit_id > $1
+       ORDER BY audit_id ASC
+       LIMIT 20`,
+      [lastAuditId],
+    );
     await conn.query("ROLLBACK");
     res.json({
-      success: true, sandbox: true, affectedRows: rowCount, changedRows: rowCount,
-      insertId: 0, triggerEffects: [], execTimeMs: Date.now() - started,
-      message: "Transaction rolled back successfully.",
+      success: true,
+      sandbox: true,
+      affectedRows: rowCount ?? 0,
+      changedRows: rowCount ?? 0,
+      insertId: 0,
+      triggerEffects: afterAudit.rows,
+      execTimeMs: Date.now() - started,
+      message: "Transaction rolled back successfully. Zero live rows were modified.",
     });
   } catch (error) {
     res.status(400).json({ error: error.message, sqlCode: error.code ?? null, sandbox: true });
@@ -173,15 +188,52 @@ router.post("/sandbox", authenticate, requireAdmin, async (req, res) => {
 // ---------------------------------------------------------------------------
 // POST /api/query/explain
 // ---------------------------------------------------------------------------
+function flattenPgPlan(node, out = []) {
+  if (!node || typeof node !== "object") return out;
+  const notes = [];
+  if (node["Startup Cost"] !== undefined && node["Total Cost"] !== undefined) {
+    notes.push(`cost=${node["Startup Cost"]}..${node["Total Cost"]}`);
+  }
+  if (node["Index Cond"]) notes.push(`Index Cond: ${node["Index Cond"]}`);
+  if (node["Filter"]) notes.push(`Filter: ${node["Filter"]}`);
+  if (node["Hash Cond"]) notes.push(`Hash Cond: ${node["Hash Cond"]}`);
+  if (node["Merge Cond"]) notes.push(`Merge Cond: ${node["Merge Cond"]}`);
+  if (Array.isArray(node["Sort Key"]) && node["Sort Key"].length) {
+    notes.push(`Sort Key: ${node["Sort Key"].join(", ")}`);
+  }
+  out.push({
+    table: node["Relation Name"] ?? node["Alias"] ?? node["Node Type"] ?? "—",
+    type: node["Node Type"] ?? "—",
+    rows: node["Plan Rows"] ?? 0,
+    key: node["Index Name"] ?? null,
+    Extra: notes.join(" · ") || "—",
+  });
+  if (Array.isArray(node.Plans)) {
+    for (const child of node.Plans) flattenPgPlan(child, out);
+  }
+  return out;
+}
+
 router.post("/explain", authenticate, requireAdmin, async (req, res) => {
   const validation = validateSql(req.body?.sql);
   if (!validation.ok) return res.status(400).json({ error: validation.reason });
-  if (!/^(SELECT|WITH)\b/i.test(validation.sql.trimStart())) {
-    return res.status(400).json({ error: "Enter a SELECT query to explain." });
+  const selectSql = validation.sql.replace(/^EXPLAIN\s+(?:\([^)]*\)\s+)?/i, "").trim();
+  if (!/^(SELECT|WITH)\b/i.test(selectSql)) {
+    return res.status(400).json({ error: "Enter a SELECT or WITH query to explain." });
   }
   try {
-    const { fields, rows } = await runReadOnly(`EXPLAIN ${validation.sql}`);
-    res.json({ classic: { columns: fields.map(({ name }) => name), rows }, tree: null });
+    const [jsonPlan, textPlan] = await Promise.all([
+      runReadOnly(`EXPLAIN (FORMAT JSON) ${selectSql}`),
+      runReadOnly(`EXPLAIN ${selectSql}`),
+    ]);
+    const parsed = jsonPlan.rows[0]?.["QUERY PLAN"];
+    const rootPlan = Array.isArray(parsed) ? parsed[0]?.Plan : null;
+    const rows = rootPlan ? flattenPgPlan(rootPlan) : [];
+    const tree = textPlan.rows.map((r) => r["QUERY PLAN"]).filter(Boolean).join("\n");
+    res.json({
+      classic: { columns: ["table", "type", "rows", "key", "Extra"], rows },
+      tree: tree || null,
+    });
   } catch (error) {
     res.status(400).json({ error: error.message, sqlCode: error.code ?? null });
   }

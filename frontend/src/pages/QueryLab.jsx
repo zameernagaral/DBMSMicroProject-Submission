@@ -530,12 +530,12 @@ export default function QueryLab({ initialTab = 'presets' } = {}) {
               <>
                 {/* Sandbox Warning Banner */}
                 {sandboxMode && (
-                  <div className="rounded-md border border-amber-400/30 bg-amber-400/10 px-4 py-2.5 flex items-center justify-between text-amber-300 text-sm font-bold animate-pulse">
+                  <div className="rounded-md border border-registration/30 bg-registration-bg px-4 py-2.5 flex items-center justify-between text-registration text-sm font-bold">
                     <div className="flex items-center gap-2">
                       <ShieldAlert size={16} />
-                      <span>SANDBOX: DML changes will be safely simulated and automatically ROLLED BACK.</span>
+                      <span>SANDBOX: INSERT / UPDATE / DELETE will be safely simulated and automatically ROLLED BACK.</span>
                     </div>
-                    <span className="font-mono text-sm uppercase tracking-wider bg-amber-400/20 px-2 py-0.5 rounded">
+                    <span className="font-mono text-sm uppercase tracking-wider border border-registration/30 px-2 py-0.5 rounded">
                       Demo Safe
                     </span>
                   </div>
@@ -555,6 +555,7 @@ export default function QueryLab({ initialTab = 'presets' } = {}) {
                       onClick={() => {
                         setSandboxMode(m => !m);
                         setResult(null);
+                        setExplain(null);
                         setSandboxResult(null);
                         setError('');
                       }}
